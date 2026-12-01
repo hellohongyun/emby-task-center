@@ -159,6 +159,14 @@ describe("database migrations", () => {
       `);
 
       expect(() => migrate(database)).not.toThrow();
+      expect(() => migrate(database)).not.toThrow();
+      expect(
+        sqlite
+          .prepare(
+            "SELECT name FROM sqlite_master WHERE type = 'index' AND name IN ('library_items_root_series','library_items_root_poster') ORDER BY name",
+          )
+          .all(),
+      ).toEqual([{ name: "library_items_root_poster" }, { name: "library_items_root_series" }]);
       expect(sqlite.prepare("SELECT COUNT(*) AS count FROM library_episodes").get()).toEqual({
         count: 8,
       });

@@ -11,7 +11,7 @@ sqlite.pragma("foreign_keys = ON");
 const database = drizzle(sqlite, { schema });
 parentPort!.on("message", (request: ScanWriteRequest) => {
   try {
-    persistScan(database, request.root, request.items, request.startedAt, request.roots, request.complete);
+    persistScan(database, request.root, request.items, request.startedAt, request.complete);
     parentPort!.postMessage({ id: request.id });
   } catch (error) {
     parentPort!.postMessage({ id: request.id, error: error instanceof Error ? error.message : "scan_write_failed" });

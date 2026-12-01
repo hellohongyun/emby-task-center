@@ -3,7 +3,6 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 
 import type { AppDatabase } from "@emby-task-center/database/client";
 import { libraryItems, mediaAliases, mediaItems, mediaRoots } from "@emby-task-center/database/schema";
-import { refreshTvTaskAirProgress } from "../library/air-progress";
 import type { LibraryService } from "../library/service";
 import { cleanupOrphanMediaItems, matchUnresolvedToTmdb, buildTmdbPayload } from "../library/tmdb-enrichment";
 import type { TmdbClient } from "../tmdb/client";
@@ -47,7 +46,6 @@ export function registerLibraryRoutes(app: Express, options: LibraryRouteOptions
         response.status(404).json({ error: "library_root_not_found" });
         return;
       }
-      await refreshTvTaskAirProgress(database, tmdb);
       response.json(result);
     } catch (error) {
       next(error);
@@ -61,7 +59,6 @@ export function registerLibraryRoutes(app: Express, options: LibraryRouteOptions
         response.status(404).json({ error: "library_root_not_found" });
         return;
       }
-      await refreshTvTaskAirProgress(database, tmdb);
       // 当前页会单独读取作品概要，不再把整库分集作为扫描响应下发。
       invalidatePages();
       response.json({ root: result.root, discoveredCount: result.items.length });
@@ -312,13 +309,5 @@ export function registerLibraryRoutes(app: Express, options: LibraryRouteOptions
       return;
     }
     response.json({ item });
-  });
-
-  app.get("/api/library/roots/:rootId/folders", (request, response) => {
-    if (!library.listRoots().some((root) => root.id === request.params.rootId)) {
-      response.status(404).json({ error: "library_root_not_found" });
-      return;
-    }
-    response.json({ folders: library.listRootFolders?.(request.params.rootId) ?? [] });
   });
 }

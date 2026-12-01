@@ -2,7 +2,7 @@
    并在运行时后台更新静态缓存。API/认证请求一律走网络，不缓存。
    部署更新后，下次访问拉取新 index.html，从而引用新的带哈希资源。 */
 // 修改静态资源（图标/字体/海报等）时必须递增 VERSION，否则已安装客户端会继续用旧缓存
-const VERSION = "v6";
+const VERSION = "v7";
 const SHELL_CACHE = `emby-task-center-shell-${VERSION}`;
 const ASSET_CACHE = `emby-task-center-assets-${VERSION}`;
 const SHELL_URLS = [

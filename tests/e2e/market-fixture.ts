@@ -25,7 +25,7 @@ export function seedMarketMembers(databasePath: string) {
     db.close();
   }
 }
-export function startMarketFixture(options: { emails?: string[]; missingEpisodes?: boolean } = {}) {
+export function startMarketFixture(options: { emails?: string[] } = {}) {
   const emails = options.emails ?? marketEmails;
   return startEmbyFixture({
     handle(request, response, url, path) {

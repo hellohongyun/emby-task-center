@@ -18,6 +18,7 @@ import { computed, onMounted, onUnmounted, reactive, ref } from "vue";
 import type { EmbyUserRow, EmbySessionRow, MembershipDriveExpiry, SubmissionUser } from "../types";
 import { useAdminSubmissions } from "../composables/useAdminSubmissions";
 import { useEmbyUsers } from "../composables/useEmbyUsers";
+import { accountActionError, embySyncWarnings, useAccessMode, type AccountPreview } from "../composables/useAccessMode";
 import { groupSessions } from "../library/session-groups";
 import SessionPlaybackCard from "./SessionPlaybackCard.vue";
 import MemberExpiryCleanupDialog from "./MemberExpiryCleanupDialog.vue";
@@ -28,9 +29,18 @@ import MembershipDriveExpirySettings from "./MembershipDriveExpirySettings.vue";
 import CopyTextButton from "./CopyTextButton.vue";
 import MemberAvatar from "./MemberAvatar.vue";
 import MemberProfileDialog from "./MemberProfileDialog.vue";
+import AccessModePreview from "./AccessModePreview.vue";
+import EmbySyncStatusPanel from "./EmbySyncStatusPanel.vue";
 import { formatMembershipDuration } from "../composables/membership-duration";
 
 const props = defineProps<{ requireAuth: () => void; goToLibraryOrder?: () => void }>();
+const access = useAccessMode();
+const { memberMode } = access;
+const embyPreview = ref<AccountPreview | null>(null);
+const embyPreviewWarning = computed(() => embyPreview.value?.warning);
+const canConfirmEmbyPreview = computed(
+  () => !embyPreviewWarning.value || embyPreviewWarning.value === "emby_server_changed",
+);
 
 const admin = useAdminSubmissions(props.requireAuth);
 const eu = useEmbyUsers(props.requireAuth);
@@ -99,13 +109,18 @@ const showIdleSessions = ref(false);
 
 /* ---- 概览统计 ---- */
 const stats = computed(() => [
-  { label: "会员", value: rows.value.filter((r) => r.member).length },
+  { label: memberMode.value ? "会员" : "已绑定", value: rows.value.filter((r) => r.member).length },
   { label: "Emby 用户", value: eu.users.value.length },
   { label: "正在播放", value: sessionGroups.value.playing.length },
-  {
-    label: "超限/冻结",
-    value: rows.value.filter((r) => r.member?.concurrency?.overshooting || r.member?.concurrency?.disabled).length,
-  },
+  ...(memberMode.value
+    ? [
+        {
+          label: "超限/冻结",
+          value: rows.value.filter((r) => r.member?.concurrency?.overshooting || r.member?.concurrency?.disabled)
+            .length,
+        },
+      ]
+    : []),
 ]);
 
 /* ---- 添加用户（会员 + Emby 一步：邮箱即 Emby 用户名） ---- */
@@ -141,27 +156,31 @@ async function addMember() {
   }
 }
 
-/**
- * 「仅 Emby 账号」为什么还没绑成会员：与服务端自动绑定规则（subscriptions/emby-member-sync.ts）
- * 保持一致，纯展示用、不参与判定。
- */
+/** 说明仅出现在尚未绑定的 Emby 账号行，实际导入资格由同步预览返回。 */
 function unboundReason(row: UserRow): string {
   const emby = row.emby;
   if (!emby) return "";
-  if (emby.isAdmin) return "Emby 管理员账号，不参与自动绑定";
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emby.name ?? "")) return "用户名不是邮箱，无法作为会员账号";
+  if (memberMode.value && emby.isAdmin) return "Emby 管理员账号，不参与自动绑定";
   if (emby.isDisabled) return "Emby 侧已停用，不参与自动绑定";
+  if (!memberMode.value) {
+    return access.needsEmbyConfirmation.value ? "等待管理员确认同步来源和名单" : "查看同步预览以了解绑定状态";
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emby.name ?? "")) return "用户名不是邮箱，无法作为会员账号";
   return "等待自动同步（每 10 分钟一轮，也可点上方「同步 Emby 账号」）";
 }
 
 /** 手动触发"Emby 账号 → 会员"绑定；服务端启动时与每 10 分钟也会自动跑一次。 */
-async function syncEmbyAccounts() {
+async function syncEmbyAccounts(previewToken?: string) {
   busy.value = true;
   message.value = "正在同步 Emby 账号…";
-  const result = await admin.syncEmbyAccounts();
+  const result = await admin.syncEmbyAccounts(previewToken);
   busy.value = false;
+  embyPreview.value = null;
+  if (previewToken) void refreshEmbySyncStatus(false);
   if (!result) {
-    message.value = admin.error.value || "同步失败";
+    message.value = memberMode.value
+      ? admin.error.value || "同步失败"
+      : accountActionError(new Error(admin.error.value), "同步失败，请重新预览名单。");
     return;
   }
   const parts = [
@@ -169,10 +188,41 @@ async function syncEmbyAccounts() {
     result.adopted ? `补绑定 ${result.adopted} 个` : "",
     result.skipped ? `跳过 ${result.skipped} 个` : "",
   ].filter(Boolean);
-  message.value = parts.length
-    ? `同步完成：${parts.join("，")}。被跳过的账号在「邮箱 / 会员」列里能看到原因。`
-    : "同步完成：没有需要绑定的 Emby 账号。";
+  message.value = parts.length ? `同步完成，共${parts.join("，")}。` : "同步完成，没有需要绑定的 Emby 账号。";
   await Promise.all([eu.load(), eu.loadSessions()]);
+}
+
+async function prepareEmbySync() {
+  if (busy.value || access.loading.value) return;
+  if (memberMode.value) {
+    await syncEmbyAccounts();
+    return;
+  }
+  busy.value = true;
+  message.value = "";
+  try {
+    embyPreview.value = await access.previewEmby();
+  } catch (caught) {
+    message.value = accountActionError(caught, "无法生成 Emby 同步预览，请重试。");
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function confirmEmbySync() {
+  if (busy.value || !embyPreview.value || !canConfirmEmbyPreview.value) return;
+  await syncEmbyAccounts(embyPreview.value.previewToken);
+}
+
+async function togglePortalAccess(user: SubmissionUser) {
+  busy.value = true;
+  const enabled = !user.portalEnabled;
+  try {
+    const saved = await admin.updateUser(user.id, { enabled });
+    message.value = saved ? "已更新门户访问权限。" : admin.error.value || "无法更新门户访问权限。";
+  } finally {
+    busy.value = false;
+  }
 }
 
 /* ---- 会员字段编辑 ---- */
@@ -257,7 +307,7 @@ async function refreshPage() {
   if (refreshingPage.value) return;
   refreshingPage.value = true;
   try {
-    await Promise.all([refreshAll(), driveSettings.value?.reload()]);
+    await Promise.all([refreshAll(), driveSettings.value?.reload(), refreshEmbySyncStatus(false)]);
   } finally {
     refreshingPage.value = false;
   }
@@ -265,8 +315,11 @@ async function refreshPage() {
 
 /* ---- 在线会话/在线数 实时刷新：静默轮询（不闪 loading），离开页面即停 ---- */
 const AUTO_REFRESH_MS = 3000;
+const AUTO_SYNC_STATUS_REFRESH_MS = 15_000;
 let pollTimer: number | undefined;
 let pollRunning = false;
+let syncStatusTimer: number | undefined;
+let syncStatusPending = false;
 async function pollSessions() {
   if (pollRunning) return;
   pollRunning = true;
@@ -279,17 +332,43 @@ async function pollSessions() {
 function startPolling() {
   stopPolling();
   pollTimer = window.setInterval(() => void pollSessions(), AUTO_REFRESH_MS);
+  syncStatusTimer = window.setInterval(() => void refreshEmbySyncStatus(), AUTO_SYNC_STATUS_REFRESH_MS);
 }
 function stopPolling() {
   if (pollTimer) {
     window.clearInterval(pollTimer);
     pollTimer = undefined;
   }
+  if (syncStatusTimer) {
+    window.clearInterval(syncStatusTimer);
+    syncStatusTimer = undefined;
+  }
+}
+async function refreshEmbySyncStatus(updateUsers = true) {
+  if (memberMode.value || syncStatusPending) return;
+  syncStatusPending = true;
+  const previousSuccess = access.embySync.value?.lastSuccessAt;
+  try {
+    await access.refresh();
+    const lastSuccess = access.embySync.value?.lastSuccessAt;
+    if (
+      syncStatusTimer &&
+      updateUsers &&
+      lastSuccess &&
+      lastSuccess !== previousSuccess &&
+      !busy.value &&
+      !admin.loading.value
+    )
+      await admin.load();
+  } finally {
+    syncStatusPending = false;
+  }
 }
 
 onMounted(() => {
   void refreshAll();
   startPolling();
+  void refreshEmbySyncStatus(false);
 });
 onUnmounted(stopPolling);
 
@@ -352,25 +431,34 @@ function memberEmailForSession(session: EmbySessionRow): string | null {
 </script>
 
 <template>
-  <section class="members" aria-label="用户 / 会员管理">
+  <section
+    class="members"
+    :class="{ 'user-mode': !memberMode }"
+    :aria-label="memberMode ? '用户 / 会员管理' : '用户管理'"
+  >
     <header class="head">
       <div class="head-main">
         <div class="head-title">
           <span class="head-icon" aria-hidden="true"><SvgIcon type="mdi" :path="mdiAccountGroup" :size="22" /></span>
-          <h2>会员</h2>
+          <h2>{{ memberMode ? "会员" : "用户" }}</h2>
         </div>
       </div>
       <div class="head-actions">
-        <button type="button" class="refresh" :disabled="busy" @click="syncEmbyAccounts">
+        <button
+          type="button"
+          class="refresh"
+          :disabled="busy || access.loading.value || !!embyPreview"
+          @click="prepareEmbySync"
+        >
           <SvgIcon type="mdi" :path="mdiAccountMultiple" :size="18" />同步 Emby 账号
         </button>
         <button v-if="goToLibraryOrder" type="button" class="refresh" @click="goToLibraryOrder">
           <SvgIcon type="mdi" :path="mdiSort" :size="18" />媒体库顺序
         </button>
-        <button type="button" class="refresh" @click="cleanupMode = 'expiry'">
+        <button v-if="memberMode" type="button" class="refresh" @click="cleanupMode = 'expiry'">
           <SvgIcon type="mdi" :path="mdiDelete" :size="18" />过期自动删除
         </button>
-        <button type="button" class="refresh" @click="cleanupMode = 'inactivity'">
+        <button v-if="memberMode" type="button" class="refresh" @click="cleanupMode = 'inactivity'">
           <SvgIcon type="mdi" :path="mdiShieldAccountOutline" :size="18" />保号设置
         </button>
         <button
@@ -393,8 +481,25 @@ function memberEmailForSession(session: EmbySessionRow): string | null {
 
     <p v-if="message" class="msg" role="status">{{ message }}</p>
     <p v-if="pageError" class="error" role="alert">{{ pageError }}</p>
+    <EmbySyncStatusPanel v-if="!memberMode && access.embySync.value" :sync="access.embySync.value" />
+    <section v-if="!memberMode && embyPreview" class="panel">
+      <h3>预览 Emby 用户同步</h3>
+      <p>同步符合条件的 Emby 用户资料，包括 QQ 邮箱、QQ 号和头像。门户访问权限可在用户列表查看。</p>
+      <p v-if="embyPreviewWarning" class="error" role="alert">{{ embySyncWarnings[embyPreviewWarning] }}</p>
+      <p v-if="canConfirmEmbyPreview && embyPreview.unavailableCount">
+        确认后将有 {{ embyPreview.unavailableCount }} 个已绑定账号处于 Emby 不可用状态。
+      </p>
+      <AccessModePreview :preview="embyPreview" eligible-label="本次导入账号" />
+      <div class="head-actions">
+        <button type="button" class="refresh" :disabled="busy" @click="embyPreview = null">取消</button>
+        <button type="button" class="refresh" :disabled="busy || !canConfirmEmbyPreview" @click="confirmEmbySync">
+          {{ busy ? "同步中…" : embyPreviewWarning === "emby_server_changed" ? "确认更换服务器并同步" : "确认导入" }}
+        </button>
+      </div>
+    </section>
 
     <MembershipDriveExpirySettings
+      v-if="memberMode"
       ref="driveSettings"
       :require-auth="requireAuth"
       @loaded="driveExpiry = $event"
@@ -402,7 +507,7 @@ function memberEmailForSession(session: EmbySessionRow): string | null {
     />
 
     <!-- 添加 -->
-    <details class="panel add">
+    <details v-if="memberMode" class="panel add">
       <summary>
         <SvgIcon type="mdi" :path="mdiAccountPlus" :size="18" />添加用户
         <span class="panel-hint">邮箱即 Emby 用户名</span>
@@ -438,33 +543,41 @@ function memberEmailForSession(session: EmbySessionRow): string | null {
     <!-- 统一用户表 -->
     <section class="panel member-list">
       <h3>
-        会员列表 <span class="count-chip">{{ visibleRows.length }}</span>
+        {{ memberMode ? "会员列表" : "用户列表" }} <span class="count-chip">{{ visibleRows.length }}</span>
       </h3>
       <input
         v-model="memberSearch"
         class="member-search"
         type="search"
-        aria-label="搜索会员"
+        :aria-label="memberMode ? '搜索会员' : '搜索用户'"
         placeholder="搜索邮箱、QQ 或入会来源"
       />
       <div v-if="admin.loading.value || eu.loading.value" class="empty">正在读取…</div>
-      <div v-else-if="!rows.length" class="empty">暂无用户。请先添加用户（邮箱即 Emby 用户名）。</div>
-      <div v-else-if="!visibleRows.length" class="empty">没有匹配的会员。</div>
+      <div v-else-if="!rows.length" class="empty">
+        {{ memberMode ? "暂无用户。请先添加用户（邮箱即 Emby 用户名）。" : "暂无用户，请先同步 Emby 账号。" }}
+      </div>
+      <div v-else-if="!visibleRows.length" class="empty">
+        {{ memberMode ? "没有匹配的会员。" : "没有匹配的用户。" }}
+      </div>
       <div v-else class="table-wrap">
-        <table class="users-table" role="table" aria-label="会员列表">
+        <table class="users-table" role="table" :aria-label="memberMode ? '会员列表' : '用户列表'">
           <thead role="rowgroup">
             <tr role="row">
-              <th role="columnheader">邮箱 / 会员</th>
-              <th role="columnheader">会员状态</th>
-              <th role="columnheader">实际到期</th>
+              <th role="columnheader">{{ memberMode ? "邮箱 / 会员" : "邮箱 / 用户" }}</th>
+              <th role="columnheader">{{ memberMode ? "会员状态" : "门户访问" }}</th>
+              <th v-if="memberMode" role="columnheader">实际到期</th>
               <th role="columnheader">操作</th>
               <th role="columnheader">Emby 用户</th>
               <th role="columnheader">Emby 状态</th>
-              <th role="columnheader">并发上限</th>
-              <th role="columnheader" title="每日 / 首批额度（管理员记录用；投稿链路已移除，不再消费）">
+              <th v-if="memberMode" role="columnheader">并发上限</th>
+              <th
+                v-if="memberMode"
+                role="columnheader"
+                title="每日 / 首批额度（管理员记录用；投稿链路已移除，不再消费）"
+              >
                 额度（日/首批）
               </th>
-              <th role="columnheader">超限状态</th>
+              <th v-if="memberMode" role="columnheader">超限状态</th>
               <th role="columnheader">最近活动</th>
             </tr>
           </thead>
@@ -491,12 +604,19 @@ function memberEmailForSession(session: EmbySessionRow): string | null {
                 >
               </td>
               <td class="state-cell" role="cell">
-                <span v-if="row.member" :class="['member-badge', memberClass(row.member.status)]">{{
+                <span v-if="row.member && memberMode" :class="['member-badge', memberClass(row.member.status)]">{{
                   memberStatusLabel(row.member.status)
+                }}</span>
+                <span v-else-if="row.member" :class="['member-badge', row.member.portalEnabled ? 'ok' : 'expired']">{{
+                  row.member.portalEnabled
+                    ? "允许访问"
+                    : row.member.portalAccessReason === "upstream_unavailable"
+                      ? "Emby 账号不可用"
+                      : "未授权"
                 }}</span>
                 <span v-else class="dim">—</span>
               </td>
-              <td class="expiry-cell" role="cell" data-label="实际到期">
+              <td v-if="memberMode" class="expiry-cell" role="cell" data-label="实际到期">
                 <span
                   v-if="row.member"
                   :class="['expiry', memberClass(row.member.status)]"
@@ -516,8 +636,19 @@ function memberEmailForSession(session: EmbySessionRow): string | null {
               <td class="actions" role="cell">
                 <div class="row-actions">
                   <template v-if="row.member">
-                    <button type="button" @click="profileMemberId = row.member.id">会员资料</button>
+                    <button type="button" @click="profileMemberId = row.member.id">
+                      {{ memberMode ? "会员资料" : "用户资料" }}
+                    </button>
                     <button
+                      v-if="!memberMode"
+                      type="button"
+                      :disabled="busy || row.member.portalAccessReason === 'upstream_unavailable'"
+                      @click="togglePortalAccess(row.member)"
+                    >
+                      {{ row.member.portalEnabled ? "撤销门户访问" : "允许门户访问" }}
+                    </button>
+                    <button
+                      v-if="memberMode"
                       type="button"
                       class="primary renew-primary"
                       :disabled="row.member.followsDriveExpiry"
@@ -526,7 +657,7 @@ function memberEmailForSession(session: EmbySessionRow): string | null {
                       续期
                     </button>
                     <button
-                      v-if="row.member.subscriptionExpiresAt && !row.member.followsDriveExpiry"
+                      v-if="memberMode && row.member.subscriptionExpiresAt && !row.member.followsDriveExpiry"
                       type="button"
                       class="warn secondary-action"
                       @click="reducingMember = row.member"
@@ -534,16 +665,18 @@ function memberEmailForSession(session: EmbySessionRow): string | null {
                       减少天数
                     </button>
                     <button
-                      v-if="concurrencyMeta(row.member).active"
+                      v-if="memberMode && concurrencyMeta(row.member).active"
                       type="button"
                       class="warn secondary-action"
                       @click="restoreMember(row)"
                     >
                       <SvgIcon type="mdi" :path="mdiRestore" :size="13" />恢复
                     </button>
-                    <button type="button" class="danger secondary-action" @click="removeMember(row)">移除会员</button>
+                    <button v-if="memberMode" type="button" class="danger secondary-action" @click="removeMember(row)">
+                      移除会员
+                    </button>
                   </template>
-                  <template v-if="row.emby">
+                  <template v-if="memberMode && row.emby">
                     <button
                       type="button"
                       class="secondary-action"
@@ -583,7 +716,10 @@ function memberEmailForSession(session: EmbySessionRow): string | null {
                     {{ expandedRows[rowKey(row)] ? "收起详情" : "详情与操作" }}
                   </button>
                 </div>
-                <div v-if="row.emby && editingPassword[row.emby.id]" class="password-row secondary-action">
+                <div
+                  v-if="memberMode && row.emby && editingPassword[row.emby.id]"
+                  class="password-row secondary-action"
+                >
                   <input
                     v-model="passwordEdit[row.emby.id]"
                     type="text"
@@ -622,7 +758,7 @@ function memberEmailForSession(session: EmbySessionRow): string | null {
                   <span v-else class="dim">未绑定</span>
                 </div>
               </td>
-              <td class="mobile-detail member-only-detail" role="cell" data-label="并发上限">
+              <td v-if="memberMode" class="mobile-detail member-only-detail" role="cell" data-label="并发上限">
                 <span v-if="row.member" class="editable"
                   ><input
                     :value="row.member.embyMaxStreams ?? ''"
@@ -636,7 +772,7 @@ function memberEmailForSession(session: EmbySessionRow): string | null {
                 /></span>
                 <span v-else class="dim">—</span>
               </td>
-              <td class="mobile-detail member-only-detail" role="cell" data-label="额度（日 / 首批）">
+              <td v-if="memberMode" class="mobile-detail member-only-detail" role="cell" data-label="额度（日 / 首批）">
                 <div v-if="row.member" class="quota-cell">
                   <input
                     :value="row.member.processPerDay ?? ''"
@@ -661,7 +797,7 @@ function memberEmailForSession(session: EmbySessionRow): string | null {
                 </div>
                 <span v-else class="dim">—</span>
               </td>
-              <td class="mobile-detail member-only-detail" role="cell" data-label="超限状态">
+              <td v-if="memberMode" class="mobile-detail member-only-detail" role="cell" data-label="超限状态">
                 <template v-if="row.member">
                   <span :class="['cc-badge', concurrencyMeta(row.member).cls]">{{
                     concurrencyMeta(row.member).label
@@ -679,14 +815,14 @@ function memberEmailForSession(session: EmbySessionRow): string | null {
     </section>
 
     <MemberExpiryCleanupDialog
-      v-if="cleanupMode"
+      v-if="memberMode && cleanupMode"
       :key="cleanupMode"
       :mode="cleanupMode"
       :require-auth="requireAuth"
       @close="cleanupMode = undefined"
     />
     <MemberRenewalDialog
-      v-if="renewingMember"
+      v-if="memberMode && renewingMember"
       :member="renewingMember"
       :drive-expiry="driveExpiry"
       require-drive-expiry
@@ -703,7 +839,7 @@ function memberEmailForSession(session: EmbySessionRow): string | null {
       @close="profileMemberId = null"
     />
     <MemberReductionDialog
-      v-if="reducingMember"
+      v-if="memberMode && reducingMember"
       :member="reducingMember"
       :drive-expiry="driveExpiry"
       :require-auth="requireAuth"
@@ -839,6 +975,9 @@ function memberEmailForSession(session: EmbySessionRow): string | null {
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--surface);
+}
+.user-mode .stats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .stats li {
   display: flex;
@@ -1021,6 +1160,9 @@ button:disabled {
   border-collapse: collapse;
   font-size: 13px;
   min-width: 920px;
+}
+.user-mode .users-table {
+  min-width: 0;
 }
 .users-table th {
   position: sticky;

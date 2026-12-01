@@ -3,7 +3,6 @@ import { inject, provide, type InjectionKey, type Ref } from "vue";
 import type { useIntegrations } from "../composables/useIntegrations";
 import type { useLibrary } from "../composables/useLibrary";
 import type { useSystem } from "../composables/useSystem";
-import type { useTasks } from "../composables/useTasks";
 import type { AppView } from "../types";
 
 /**
@@ -14,7 +13,6 @@ import type { AppView } from "../types";
  * 数据源仍然只有一份（不是全局单例，测试里可以注入替身）。
  */
 export interface AppUiState {
-  query: Ref<string>;
   authChecking: Ref<boolean>;
   authRequired: Ref<boolean>;
   lockChecking: Ref<boolean>;
@@ -25,7 +23,6 @@ export interface AppUiState {
 }
 
 export interface AppServices {
-  tasks: ReturnType<typeof useTasks>;
   library: ReturnType<typeof useLibrary>;
   system: ReturnType<typeof useSystem>;
   integrations: ReturnType<typeof useIntegrations>;

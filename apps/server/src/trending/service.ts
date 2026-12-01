@@ -3,9 +3,8 @@ import type { AppDatabase } from "@emby-task-center/database/client";
 import { trendingSourceConfigs } from "@emby-task-center/database/schema";
 import { DEFAULT_SOURCE_SETTINGS } from "./adapters";
 import { createTrendingAdapters } from "./adapters";
-import { createMemoryCacheStore } from "./cache";
 import type { AdapterContext } from "./adapters/common";
-import type { CacheStore, TrendingResult, TrendingSection, TrendingSectionConfig, TrendingSource } from "./types";
+import type { TrendingResult, TrendingSection, TrendingSectionConfig, TrendingSource } from "./types";
 import { effectiveSectionConfigs, loadAllSnapshots, saveSnapshot } from "./store";
 import { fetchSectionsWithDeadline } from "./refresh";
 
@@ -13,7 +12,6 @@ export interface TrendingServiceOptions {
   database: AppDatabase;
   tmdbToken: string;
   fetchImpl?: typeof fetch;
-  cache?: CacheStore;
   /** 日志回调（可空）。 */
   log?: (event: string, message?: string) => void;
   now?: () => number;
@@ -36,7 +34,6 @@ export function createTrendingService(options: TrendingServiceOptions): Trending
   const now = options.now ?? (() => Date.now());
   const log = options.log ?? (() => undefined);
   const adapters = createTrendingAdapters();
-  const cache = options.cache ?? createMemoryCacheStore();
   const adapterContext: AdapterContext = {
     fetchImpl: options.fetchImpl ?? fetch,
     tmdbToken: options.tmdbToken,
@@ -68,14 +65,11 @@ export function createTrendingService(options: TrendingServiceOptions): Trending
         if (generation !== (generations.get(source) ?? 0)) return null;
         let persisted = 0;
         for (const section of sections) {
-          if (section.items.length === 0) continue; // 空结果不覆盖已有快照/缓存
+          if (section.items.length === 0) continue; // 空结果不覆盖已有快照
           const sectionConfig = configFor(section.source, section.key);
           if (!sectionConfig?.enabled) continue;
           persisted += 1;
-          const ttl = sectionConfig?.ttlMs ?? 60 * 60_000;
           sectionsByKey.set(section.key, { ...section, stale: false });
-          // Redis 不参与 HTTP 读取路径，写入失败/卡住也不阻断快照刷新。
-          void cache.set(`trending:${section.key}`, { ...section, stale: false }, ttl).catch(() => undefined);
           try {
             saveSnapshot(database, section);
           } catch {

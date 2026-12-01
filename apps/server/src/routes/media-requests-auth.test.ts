@@ -63,8 +63,6 @@ describe("media request application auth and lifecycle", () => {
         lastAirDate: null,
         nextAirDate: null,
       }),
-      airedEpisodeCount: async () => 12,
-      seasonEpisodes: async () => [],
     };
     const app = createApp({
       database: handle.db,

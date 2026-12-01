@@ -7,7 +7,6 @@ export interface ScanWriteRequest {
   root: LibraryRootConfig;
   items: readonly ScannedMediaItem[];
   startedAt: string;
-  roots: readonly LibraryRootConfig[];
   complete: boolean;
 }
 
@@ -41,20 +40,14 @@ export function createScanWriter(databasePath: string, workerUrl = new URL("./sc
     return current;
   }
   return {
-    persist(
-      root: LibraryRootConfig,
-      items: readonly ScannedMediaItem[],
-      startedAt: string,
-      roots: readonly LibraryRootConfig[],
-      complete = false,
-    ) {
+    persist(root: LibraryRootConfig, items: readonly ScannedMediaItem[], startedAt: string, complete = false) {
       return new Promise<void>((resolve, reject) => {
         const current = getWorker();
         const id = ++sequence;
         pending.set(id, { resolve, reject });
         current.ref();
         try {
-          current.postMessage({ id, root, items, startedAt, roots, complete } satisfies ScanWriteRequest);
+          current.postMessage({ id, root, items, startedAt, complete } satisfies ScanWriteRequest);
         } catch (error) {
           pending.delete(id);
           if (!pending.size) current.unref();

@@ -1,8 +1,14 @@
+<script setup lang="ts">
+defineProps<{ error?: string }>();
+const emit = defineEmits<{ retry: [] }>();
+</script>
+
 <template>
   <main class="auth-splash" role="status" aria-live="polite">
     <img class="auth-splash__mark" src="/logo.svg" alt="" aria-hidden="true" />
-    <span class="auth-splash__spinner" aria-hidden="true"></span>
-    <p class="auth-splash__text">正在验证会话…</p>
+    <span v-if="!error" class="auth-splash__spinner" aria-hidden="true"></span>
+    <p class="auth-splash__text">{{ error || "正在验证会话…" }}</p>
+    <button v-if="error" type="button" @click="emit('retry')">重新连接</button>
   </main>
 </template>
 
@@ -36,6 +42,15 @@
   margin: 0;
   color: #93a0aa;
   font-size: 13px;
+}
+button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  color: var(--text);
+  background: var(--surface-hi);
+  cursor: pointer;
 }
 @keyframes auth-splash-spin {
   to {

@@ -1,0 +1,114 @@
+/* 腾讯榜单系统库管理员面板：折叠入口与每个系统库的编辑行。 */
+.vmt-admin .vmt-admin-details > summary {
+  cursor: pointer;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 14px;
+  color: var(--text);
+  font-weight: 650;
+}
+.vmt-admin-details > summary small {
+  color: var(--text-dim);
+  font-size: 12px;
+  font-weight: 400;
+}
+.vmt-admin-details[open] > summary {
+  margin-bottom: 16px;
+}
+.vmt-admin-body {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.vmt-admin-time {
+  color: var(--text-dim);
+  font-size: 12px;
+}
+.vmt-admin-row {
+  display: flex;
+  gap: 14px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+}
+.vmt-admin-poster {
+  width: 150px;
+  flex: 0 0 150px;
+  display: grid;
+  align-content: start;
+  gap: 8px;
+}
+.vmt-admin-poster .vl-cover-image {
+  border-radius: 8px;
+}
+.vmt-admin-upload {
+  display: grid;
+  gap: 5px;
+  color: var(--text-dim);
+  font-size: 12px;
+}
+.vmt-admin-upload input {
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+.vmt-admin-fields {
+  min-width: 0;
+  flex: 1;
+  display: grid;
+  gap: 10px;
+}
+.vmt-admin-fields .vm-field {
+  max-width: none;
+}
+.vmt-admin-fields textarea {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  resize: vertical;
+}
+.vmt-admin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.vmt-admin-sync {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  color: var(--text-dim);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.vmt-admin-hint {
+  color: var(--text-dim);
+  font-size: 12px;
+  line-height: 1.6;
+}
+@media (max-width: 600px) {
+  .vmt-admin-row {
+    flex-direction: column;
+    gap: 12px;
+    padding: 12px;
+  }
+  .vmt-admin-poster {
+    width: 100%;
+    flex-basis: auto;
+  }
+  .vmt-admin-poster .vl-cover-image {
+    max-height: 170px;
+  }
+}

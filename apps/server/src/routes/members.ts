@@ -16,6 +16,11 @@ import { registerMemberReduction } from "./member-reduction";
 import { registerMembershipDriveExpiry } from "./membership-drive-expiry";
 import type { Express, Request, Response } from "express";
 import { z } from "zod";
+import { eq } from "drizzle-orm";
+import { submissionUsers } from "@emby-task-center/database/schema";
+import { readAccountMode, userMode, userPortalError, writeAccountMode } from "../subscriptions/account-mode";
+import { syncUserModeAccounts } from "../subscriptions/emby-user-import";
+import { sendAccountModeError } from "./account-mode";
 
 import type { AppDatabase } from "@emby-task-center/database/client";
 import type { EmailNotifier } from "../notifications/email-service";
@@ -59,6 +64,8 @@ const updateUserSchema = z.strictObject({
   processPerDay: z.number().int().min(0).max(1000).optional(),
   processFirstBatch: z.number().int().min(0).max(1000).optional(),
 });
+const portalUserPatch = updateUserSchema.pick({ enabled: true, note: true });
+const syncRequest = z.strictObject({ previewToken: z.string().length(64).optional() });
 
 export interface MemberRouteOptions {
   database: AppDatabase;
@@ -75,8 +82,23 @@ export function registerMemberRoutes(app: Express, options: MemberRouteOptions):
   registerMembershipDriveExpiry(app, options);
   registerAdminMemberProfileRoutes(app, options);
   app.get("/api/submission-users", (_request: Request, response: Response) => {
+    const state = readAccountMode(database);
     response.json({
-      users: listSubmissionUsers(database).map((user) => ({ ...user, profile: toMemberProfile(user) })),
+      users: listSubmissionUsers(database).map((user) => ({
+        ...user,
+        profile: toMemberProfile(user),
+        ...(state.mode === "user"
+          ? {
+              portalEnabled: !userPortalError(state, user),
+              portalAccessReason:
+                user.embyUserId && state.unavailableEmbyIds.includes(user.embyUserId)
+                  ? "upstream_unavailable"
+                  : state.withheldIds.includes(user.id)
+                    ? "withheld"
+                    : undefined,
+            }
+          : {}),
+      })),
     });
   });
 
@@ -84,11 +106,23 @@ export function registerMemberRoutes(app: Express, options: MemberRouteOptions):
    * 手动同步：把 Emby 里还没绑定的账号收编成会员（规则见 subscriptions/emby-member-sync.ts）。
    * 定时任务每 10 分钟也会跑一次；这个入口用于"刚在 Emby 建完号，想立刻在后台看到"。
    */
-  app.post("/api/submission-users/sync-emby", async (_request: Request, response: Response) => {
-    response.json(await linkOrphanEmbyUsers(database, emby, undefined, options.logger));
+  app.post("/api/submission-users/sync-emby", async (request: Request, response: Response) => {
+    if (!userMode(database)) {
+      return void response.json(
+        await linkOrphanEmbyUsers(database, emby, undefined, options.logger, () => !userMode(database)),
+      );
+    }
+    const parsed = syncRequest.safeParse(request.body ?? {});
+    if (!parsed.success) return void response.status(400).json({ error: "invalid_request" });
+    try {
+      response.json(await syncUserModeAccounts(database, emby, { ...parsed.data, logger: options.logger }));
+    } catch (error) {
+      sendAccountModeError(error, response);
+    }
   });
 
   app.post("/api/submission-users", async (request: Request, response: Response) => {
+    if (userMode(database)) return void response.status(409).json({ error: "member_mode_required" });
     const parsed = userSchema.safeParse(request.body);
     if (!parsed.success) return void response.status(400).json({ error: "invalid_request" });
     if (getSubmissionUserByEmail(database, parsed.data.email))
@@ -118,6 +152,41 @@ export function registerMemberRoutes(app: Express, options: MemberRouteOptions):
 
   app.put("/api/submission-users/:id", async (request: Request, response: Response) => {
     const id = readId(request.params.id);
+    if (id && userMode(database)) {
+      const parsed = portalUserPatch.safeParse(request.body);
+      if (!parsed.success) return void response.status(400).json({ error: "invalid_request" });
+      const updated = database.transaction(
+        (tx) => {
+          const user = getSubmissionUser(tx, id);
+          if (!user) return null;
+          const state = readAccountMode(tx);
+          const { enabled, note } = parsed.data;
+          if (enabled !== undefined) {
+            const withPermission = (ids: number[]) =>
+              enabled ? ids.filter((storedId) => storedId !== id) : [...new Set([...ids, id])];
+            writeAccountMode(
+              tx,
+              {
+                ...state,
+                withheldIds: withPermission(state.withheldIds),
+                portalBlockedIds: withPermission(state.portalBlockedIds),
+              },
+              "admin",
+            );
+            audit(tx, "admin", "user.portal_access_changed", "submission_user", id, undefined, { enabled });
+          }
+          if (note !== undefined)
+            tx.update(submissionUsers)
+              .set({ note, updatedAt: new Date().toISOString() })
+              .where(eq(submissionUsers.id, id))
+              .run();
+          return { ...getSubmissionUser(tx, id), portalEnabled: !userPortalError(readAccountMode(tx), user) };
+        },
+        { behavior: "immediate" },
+      );
+      if (!updated) return void response.status(404).json({ error: "user_not_found" });
+      return void response.json({ user: updated });
+    }
     const parsed = updateUserSchema.safeParse(request.body);
     if (!id || !parsed.success) return void response.status(400).json({ error: "invalid_request" });
     const { subscriptionExpiresAt, enabled, embyUsername } = parsed.data;
@@ -158,6 +227,7 @@ export function registerMemberRoutes(app: Express, options: MemberRouteOptions):
    * 再删会员行；Emby 侧没删掉时会在会员表里以孤儿行出现（member 为空那半行），可单独删。
    */
   app.delete("/api/submission-users/:id", async (request: Request, response: Response) => {
+    if (userMode(database)) return void response.status(409).json({ error: "member_mode_required" });
     const id = readId(request.params.id);
     if (!id) return void response.status(400).json({ error: "invalid_id" });
     const user = getSubmissionUser(database, id);

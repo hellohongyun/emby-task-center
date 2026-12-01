@@ -4,6 +4,7 @@ import { concurrencyEscalationState } from "@emby-task-center/database/schema";
 import { eq } from "drizzle-orm";
 import type { PublicSession } from "./public-session";
 import { getSubmissionUserByEmail, memberStatus } from "./membership";
+import { readAccountMode, userPortalError } from "./account-mode";
 
 export function memberAccessError(
   database: AppDatabase,
@@ -13,21 +14,23 @@ export function memberAccessError(
 ): string | null {
   const member = getSubmissionUserByEmail(database, email);
   if (!member) return "not_member";
+  const state = readAccountMode(database);
+  if (state.mode === "user") return userPortalError(state, member);
   if (!member.enabled) return "member_disabled";
   if (!content) return null;
   if (memberStatus(member, now) === "expired") return "membership_expired";
-  const state = database
+  const concurrency = database
     .select()
     .from(concurrencyEscalationState)
     .where(eq(concurrencyEscalationState.memberId, member.id))
     .get();
-  if (state?.disabledUntil) return "member_frozen";
+  if (concurrency?.disabledUntil) return "member_frozen";
   return null;
 }
 
 export function requirePublicMember(database: AppDatabase, session: PublicSession): RequestHandler {
   return (request, response, next) => {
-    const path = request.path;
+    const path = request.path.toLowerCase();
     if (!path.startsWith("/api/public/")) return next();
     const anonymous =
       /^\/api\/public\/subscriptions\/(entry|card\/check|code|login|register\/verify|activate|logout)$/.test(path) ||

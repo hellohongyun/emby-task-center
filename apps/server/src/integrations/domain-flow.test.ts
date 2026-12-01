@@ -7,21 +7,12 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 
 import { createDatabase, type DatabaseHandle } from "@emby-task-center/database/client";
-import {
-  auditLogs,
-  contentArticles,
-  contentProviders,
-  mediaItems,
-  mediaTasks,
-  userNotifications,
-} from "@emby-task-center/database/schema";
-import { createManualTask } from "@emby-task-center/task-domain/task-service";
+import { auditLogs, contentArticles, contentProviders, userNotifications } from "@emby-task-center/database/schema";
 import { createApp } from "../app";
 import { staticCredentialVerifier } from "../auth/test-session";
 import { createLibraryService } from "../library/service";
 import type { TmdbClient } from "../tmdb/client";
 import type { EmailNotifier } from "../notifications/email-service";
-import { refreshAirProgressCycle } from "../scheduling/progress-cycle";
 import { writeSettings } from "../settings/store";
 import { loginAsMemberAfterAdminCreate } from "../test-support/member-login";
 
@@ -33,7 +24,7 @@ const sessionSecret = "session-signing-secret";
  *
  * 投稿链路（公开投稿 → 转任务 → 入库通知 → 额度台账）已整体删除：
  * 投稿端点、subscriptions/submissions.ts 与 inlibrary-notify.ts 都不在了，
- * 所以这里只覆盖仍然存在的门户/管理端联动，以及任务已播进度刷新。
+ * 所以这里只覆盖仍然存在的门户/管理端联动。
  */
 describe("domain deep flow (门户会话 + 管理端内容/偏好)", () => {
   let directory: string;
@@ -62,8 +53,6 @@ describe("domain deep flow (门户会话 + 管理端内容/偏好)", () => {
         lastAirDate: null,
         nextAirDate: null,
       }),
-      airedEpisodeCount: async () => 20,
-      seasonEpisodes: async () => [],
     };
     const email: EmailNotifier = {
       configured: true,
@@ -193,37 +182,5 @@ describe("domain deep flow (门户会话 + 管理端内容/偏好)", () => {
         .all()
         .some((a) => a.action === "provider.updated"),
     ).toBe(true);
-  });
-
-  it("refreshes the aired episode count of an unfinished task on the air progress cycle", async () => {
-    const task = createManualTask(database.db, {
-      mediaType: "tv",
-      taskType: "ingest",
-      title: "仙逆2",
-    });
-    // 未绑定 TMDB 的任务不参与已播进度刷新（没有 tmdbId 就无从查询）——这里直接补上关联。
-    const mediaItemId = database.db
-      .select({ id: mediaTasks.mediaItemId })
-      .from(mediaTasks)
-      .where(eq(mediaTasks.id, task.id))
-      .get()!.id;
-    database.db.update(mediaItems).set({ tmdbId: 70523 }).where(eq(mediaItems.id, mediaItemId)).run();
-
-    const tmdb: TmdbClient = {
-      search: async () => [],
-      details: async () => ({ status: "Returning Series", mediaType: "tv" }) as never,
-      seasonProgress: async () => ({
-        seasonNumber: 1,
-        airedEpisodes: 12,
-        totalEpisodes: 24,
-        lastAirDate: null,
-        nextAirDate: null,
-      }),
-      airedEpisodeCount: async () => 12,
-      seasonEpisodes: async () => [],
-    };
-    await refreshAirProgressCycle(database.db, tmdb);
-    const row = database.db.select().from(mediaTasks).where(eq(mediaTasks.id, task.id)).get()!;
-    expect(row.airProgress).toBe(12);
   });
 });

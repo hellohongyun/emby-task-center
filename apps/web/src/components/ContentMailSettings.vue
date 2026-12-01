@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 
 import { useAdminSubmissions } from "../composables/useAdminSubmissions";
+import { useAccessMode } from "../composables/useAccessMode";
 
 /**
  * 系统设置 →「公告、平台说明与邮件偏好」。
@@ -12,14 +13,21 @@ import { useAdminSubmissions } from "../composables/useAdminSubmissions";
  */
 const props = defineProps<{ requireAuth: () => void }>();
 const admin = useAdminSubmissions(props.requireAuth);
+const { memberMode } = useAccessMode();
 const message = ref("");
 /** 平台说明正文里可用的占位符（与后端 EMBY_SERVER_ADDRESS_TOKEN 一致）。 */
 const addressToken = "{{embyServerAddress}}";
 
 onMounted(() => {
-  void admin.loadMailDefaults();
   void admin.loadAdminArticles();
 });
+watch(
+  memberMode,
+  (enabled) => {
+    if (enabled) void admin.loadMailDefaults();
+  },
+  { immediate: true },
+);
 
 /* ---- 邮件默认发送设置（全局；用户可在「我的」里覆盖） ---- */
 async function saveMailDefaults() {
@@ -145,7 +153,7 @@ async function saveArticle(item: { code: string; content: string }) {
       </div>
     </section>
 
-    <section class="panel">
+    <section v-if="memberMode" class="panel">
       <h3>邮件默认发送设置</h3>
       <p class="sub-hint">管理员全局默认；用户可在「我的 → 邮件通知偏好」单独覆盖。</p>
       <div class="mail-grid">
@@ -164,7 +172,7 @@ async function saveArticle(item: { code: string; content: string }) {
       <button type="button" class="primary" @click="saveMailDefaults">保存</button>
     </section>
 
-    <section class="panel">
+    <section v-if="memberMode" class="panel">
       <h3>用户邮件代设</h3>
       <p class="sub-hint">按邮箱给单个用户设置（覆盖其「我的」设置；留空/全部恢复默认 = 跟随全局默认）。</p>
       <div class="mail-grid">

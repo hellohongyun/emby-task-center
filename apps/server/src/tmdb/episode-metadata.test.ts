@@ -5,7 +5,7 @@ function client(payload: unknown) {
   const fetchImpl = vi.fn<TmdbFetch>().mockImplementation(async () => Response.json(payload));
   return createTmdbClient({ token: "test-token", fetchImpl });
 }
-describe("strict TMDB episode metadata", () => {
+describe("strict TMDB season metadata", () => {
   it.each([
     null,
     {},
@@ -26,34 +26,5 @@ describe("strict TMDB episode metadata", () => {
         100,
       ),
     ).resolves.toMatchObject({ seasons: [{ seasonNumber: 0, episodeCount: 0 }] });
-  });
-  it.each([
-    null,
-    {},
-    { episodes: null },
-    { episodes: [null] },
-    { episodes: [{ episode_number: null, air_date: null }] },
-    { episodes: [{ episode_number: 1, air_date: "2026-02-30" }] },
-    {
-      episodes: [
-        { episode_number: 1, air_date: null },
-        { episode_number: 1, air_date: null },
-      ],
-    },
-  ])("rejects malformed episode rows without silently discarding them: %j", async (payload) => {
-    await expect(client(payload).seasonEpisodes(100, 1)).rejects.toThrow();
-  });
-  it("keeps the existing integer episode rule and nullable air dates", async () => {
-    await expect(
-      client({
-        episodes: [
-          { episode_number: 0, air_date: null },
-          { episode_number: -1, air_date: "2020-01-01" },
-        ],
-      }).seasonEpisodes(100, 0),
-    ).resolves.toEqual([
-      { episodeNumber: -1, name: null, airDate: "2020-01-01" },
-      { episodeNumber: 0, name: null, airDate: null },
-    ]);
   });
 });

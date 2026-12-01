@@ -45,7 +45,7 @@ test("saved inactivity rule links the admin browser, scheduled deletion, audit a
         await page.goto("/login/submissions");
         await page.getByLabel("管理员账号").fill("admin");
         await page.getByLabel("管理员口令").fill("admin123");
-        await page.getByRole("button", { name: "进入任务中心" }).click();
+        await page.getByRole("button", { name: "进入管理后台" }).click();
         const open = page.getByRole("button", { name: "保号设置", exact: true });
         const dialog = page.getByRole("dialog", { name: "保号设置" });
         await expect(open).toBeVisible();

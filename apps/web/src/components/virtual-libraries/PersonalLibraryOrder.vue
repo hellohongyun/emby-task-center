@@ -3,6 +3,7 @@ import { computed, onMounted, onBeforeUnmount, ref, watch } from "vue";
 import type { LibraryOrderItem, LibraryOrderView } from "@emby-task-center/contracts/virtual-library-market";
 import { virtualLibraryRequests } from "../../composables/virtual-library-requests";
 import VirtualLibraryCover from "./VirtualLibraryCover.vue";
+import { marketSourceLabel } from "./virtual-library-types";
 const props = defineProps<{ personal?: boolean; defaults?: boolean; requireAuth: () => void }>();
 const emit = defineEmits<{ "dirty-change": [value: boolean] }>();
 const base = props.defaults
@@ -140,7 +141,9 @@ onMounted(load);
         <div class="vm-order-name">
           <strong>{{ item.name }}</strong
           ><span class="vm-status muted">{{ label(item.kind) }}</span>
-          <span v-if="item.source === 'tgtodrive'" class="vm-status muted">系统自带</span>
+          <span v-if="marketSourceLabel(item.source)" class="vm-status muted">{{
+            marketSourceLabel(item.source)
+          }}</span>
         </div>
         <div class="vm-actions vm-order-actions">
           <button

@@ -194,7 +194,8 @@ async function installFixtures(page: Page): Promise<void> {
     authenticated = true;
     await route.fulfill({ status: 204 });
   });
-  await page.route("**/api/tasks", (route) => route.fulfill({ json: { tasks: [], retentionHours: 24 } }));
+  await page.route("**/api/auth/session", (route) => route.fulfill({ status: authenticated ? 204 : 401 }));
+  await page.route("**/api/access-mode", (route) => route.fulfill({ json: { mode: "member" } }));
   await page.route("**/api/integrations/status", (route) =>
     route.fulfill({ json: { emby: { configured: true, ok: true }, email: { configured: false, ok: false } } }),
   );
@@ -203,11 +204,8 @@ async function installFixtures(page: Page): Promise<void> {
     route.fulfill({
       json: {
         summary: {
-          tasks: { total: 0, pending: 0, processing: 0, completed: 0, failed: 0 },
           library: { roots: 0, items: 0, matched: 0, unmatched: 0 },
           members: { total: 2, active: 2, expiring: 0, expired: 0, concurrencyActive: 0 },
-          submissions: { total: 0, pending: 0, converted: 0, rejected: 0, duplicate: 0 },
-          recentTasks: [],
         },
       },
     }),
@@ -270,7 +268,7 @@ async function login(page: Page): Promise<void> {
   ]);
   if (await password.count()) {
     await password.fill("fixture-password");
-    await page.getByRole("button", { name: "进入任务中心" }).click();
+    await page.getByRole("button", { name: "进入管理后台" }).click();
   }
   await expect(heading).toBeVisible({ timeout: 25_000 });
 }

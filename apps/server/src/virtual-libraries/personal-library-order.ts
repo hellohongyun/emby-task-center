@@ -10,7 +10,7 @@ export interface PersonalLibraryOrderItem {
   guid?: string;
   posterImageTag?: string | null;
   marketId?: string;
-  source?: "local" | "tgtodrive";
+  source?: "local" | "tgtodrive" | "tencent";
   kind: "native" | "owned" | "subscribed";
 }
 

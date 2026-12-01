@@ -63,7 +63,7 @@ export function createEmbyLibraryReader(get: EmbyItemsGet) {
           ParentId: seriesId,
           Recursive: "true",
           IncludeItemTypes: "Episode",
-          Fields: "IndexNumber,IndexNumberEnd,ParentIndexNumber",
+          Fields: "IndexNumber,IndexNumberEnd,ParentIndexNumber,PremiereDate,RunTimeTicks",
         }),
       );
       return items.map((episode) => {
@@ -87,6 +87,13 @@ export function createEmbyLibraryReader(get: EmbyItemsGet) {
           episodeNumber: unnumberedSpecial ? null : (episode.IndexNumber as number),
           ...(episode.IndexNumberEnd == null ? {} : { episodeNumberEnd: episode.IndexNumberEnd as number }),
           name: typeof episode.Name === "string" && episode.Name.trim() ? episode.Name : null,
+          premiereDate: normalizeEmbyDate(episode.PremiereDate),
+          durationSeconds:
+            typeof episode.RunTimeTicks === "number" &&
+            Number.isFinite(episode.RunTimeTicks) &&
+            episode.RunTimeTicks > 0
+              ? episode.RunTimeTicks / 10_000_000
+              : null,
         };
       });
     },

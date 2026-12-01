@@ -3,6 +3,7 @@ import type { EmbyClient } from "../integrations/emby-client";
 import { StreamLimitResolver } from "./stream-limits";
 import { isDevelopmentMode } from "../settings/development-mode";
 import { automaticEmby } from "./automatic-emby";
+import { userMode } from "./account-mode";
 
 export interface StreamGuardResult {
   /** 被停掉的会话数（含强制登出）。 */
@@ -140,7 +141,7 @@ export async function enforceStreamLimits(
   resolveLimit = new StreamLimitResolver(database, emby),
 ): Promise<StreamGuardResult> {
   const nothing: StreamGuardResult = { stopped: 0, overshootUsers: 0, stoppedSessions: [], playingUsers: 0 };
-  if (isDevelopmentMode(database) || !emby?.configured || !emby.listSessions) return nothing;
+  if (isDevelopmentMode(database) || userMode(database) || !emby?.configured || !emby.listSessions) return nothing;
   emby = automaticEmby(database, emby);
 
   let rawSessions: Array<{

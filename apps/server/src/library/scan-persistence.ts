@@ -10,7 +10,6 @@ import {
 } from "@emby-task-center/database/schema";
 import { inferSourceIdentity, matchMedia, type MediaMatch } from "./matcher";
 import { classifyItemMediaType, workFolderOf, matchAliasCrossType, episodeRows } from "./scan-items";
-import { refreshStoredProgress } from "./scan-progress";
 import type { LibraryRootConfig } from "./service";
 import type { ScannedMediaItem } from "./scan-types";
 
@@ -51,7 +50,6 @@ export function persistScan(
   root: LibraryRootConfig,
   scanned: readonly ScannedMediaItem[],
   startedAt: string,
-  roots: readonly LibraryRootConfig[],
   complete = false,
 ): void {
   database.transaction(
@@ -141,7 +139,7 @@ export function persistScan(
           match = matchIdentity(source, detectedType);
         }
         // 认行用 Emby ItemId（真身份）：改名/重新整理后 relativePath 会变，
-        // 用路径认会变成"新建一行 + 旧行被当删除"，任务的已存进度也会跟着抖。
+        // 按路径识别会把改名误判为新建和删除。
         const prior =
           (item.embyItemId ? existingByEmbyId.get(item.embyItemId) : undefined) ??
           existingByPath.get(item.relativePath);
@@ -155,6 +153,7 @@ export function persistScan(
           mediaItemId: match?.mediaItemId ?? (keepPrior ? prior!.mediaItemId : null),
           relativePath: item.relativePath,
           embyItemId: item.embyItemId ?? prior?.embyItemId ?? null,
+          embySeriesId: item.embySeriesId ?? null,
           // 注意：sourceTitle/sourceYear 用的是上面那份权威值（Emby 的 Name/ProductionYear）
           sourceTitle: source.title,
           sourceYear: source.year,
@@ -218,7 +217,7 @@ export function persistScan(
       // 删除检测：只删"这一轮真的没再出现"的行。
       //
       // 安全阀：Emby 的 /Items 可能因为分页上限或瞬时故障只回一部分（甚至空），
-      // 那样"没出现"就变成"被删了"——会清空库存、把任务的已存集数清零。
+      // 那样会把当前未出现在响应中的条目误判为已删除。
       // 所以整轮结果为空时一律不删（STRM 侧同理：目录临时不可读不该删库）。
       const fullResult = complete && (scanned.length > 0 || existingRows.length === 0);
       const staleIds = fullResult ? existingRows.filter((row) => !seenRowIds.has(row.id)).map((row) => row.id) : [];
@@ -247,12 +246,6 @@ export function persistScan(
     },
     { behavior: "immediate" },
   );
-  if (root.mediaType === "mixed") {
-    refreshStoredProgress(database, "movie", roots);
-    refreshStoredProgress(database, "tv", roots);
-  } else {
-    refreshStoredProgress(database, root.mediaType, roots);
-  }
 }
 
 export function persistScanFailure(

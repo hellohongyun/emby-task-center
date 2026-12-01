@@ -5,7 +5,7 @@
  * 背景：`packages/*` 现在是真实的 workspace 包，它们的 exports 直接指向 TS 源码
  * （内部包模式，由消费方打包）。`--packages=external` 会把 `@emby-task-center/*`
  * 也当成外部依赖留给运行时，而 Node 即使能剥离类型加载 .ts，也会在包内的
- * 无扩展名相对导入（如 contracts/task.ts 里的 "./media"）上直接 ERR_MODULE_NOT_FOUND。
+ * 无扩展名相对导入上直接 ERR_MODULE_NOT_FOUND。
  *
  * 因此这里只把**第三方依赖**标记为 external，workspace 包照常打包进产物。
  */
@@ -22,7 +22,6 @@ const manifests = [
   "../apps/server/package.json",
   "../packages/contracts/package.json",
   "../packages/database/package.json",
-  "../packages/task-domain/package.json",
 ];
 const external = [
   ...new Set(
@@ -39,13 +38,9 @@ const result = await build({
   // 用 fileURLToPath 而不是 `new URL(...).pathname.replace(/^\//, "")`：
   // 后者是 Windows 专用写法（依赖 pathname 形如 /E:/... 再去掉前导斜杠），
   // 在 Linux/容器里会得到 "workspace/apps/..." 这种不存在的相对路径，直接构建失败。
-  entryPoints: [
-    "index",
-    "library/scan-worker",
-    "library/missing-scan-worker",
-    "library/missing-root-worker",
-    "routes/public-library-worker",
-  ].map((name) => fileURLToPath(new URL(`../apps/server/src/${name}.ts`, import.meta.url))),
+  entryPoints: ["index", "library/scan-worker", "routes/public-library-worker"].map((name) =>
+    fileURLToPath(new URL(`../apps/server/src/${name}.ts`, import.meta.url)),
+  ),
   bundle: true,
   platform: "node",
   target: "node24",

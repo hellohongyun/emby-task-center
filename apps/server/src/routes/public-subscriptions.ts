@@ -1,4 +1,5 @@
 import { memberAccessError } from "../subscriptions/member-access";
+import { userMode } from "../subscriptions/account-mode";
 import { activateMembershipWithCard } from "../subscriptions/card-activation";
 import { deliverRenewalReceipt, type RenewalEmailStatus } from "../subscriptions/renewal-outbox";
 import { syncMemberEmbyAccess } from "../subscriptions/emby-access";
@@ -47,6 +48,20 @@ export interface PublicSubscriptionOptions {
  * 另外带上**自助解冻状态**（能不能解、弹窗文案、本月还剩几次）——按钮与弹窗都由它决定。
  */
 function toMemberView(database: AppDatabase, user: typeof submissionUsers.$inferSelect, now = new Date()) {
+  if (userMode(database)) {
+    return {
+      email: user.email,
+      status: "active" as const,
+      contentAccess: !memberAccessError(database, user.email, true, now),
+      subscriptionExpiresAt: null,
+      membershipExpiryLabel: null,
+      embyUsername: user.embyUsername ?? null,
+      embyUserId: user.embyUserId ?? null,
+      embyMaxStreams: null,
+      concurrency: null,
+      unfreeze: null,
+    };
+  }
   const state = database
     .select()
     .from(concurrencyEscalationState)
@@ -102,8 +117,12 @@ export function registerPublicSubscriptionRoutes(app: Express, options: PublicSu
     const parsed = emailVerificationSchema.safeParse(request.body);
     if (!parsed.success) return void response.status(400).json({ error: "invalid_request" });
     const email = parsed.data.email.toLowerCase().trim();
-    if (getSubmissionUserByEmail(options.database, email)?.enabled === false)
+    if (userMode(options.database)) {
+      const error = memberAccessError(options.database, email);
+      if (error) return void response.status(403).json({ error });
+    } else if (getSubmissionUserByEmail(options.database, email)?.enabled === false) {
       return void response.status(403).json({ error: "member_disabled" });
+    }
     const verification = verifyVerificationCode(options.database, email, parsed.data.code);
     if (!verification.ok) {
       return void response

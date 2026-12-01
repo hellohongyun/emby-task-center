@@ -11,6 +11,7 @@ import { terminateMemberSessions } from "./stream-guard";
 import { StreamLimitResolver } from "./stream-limits";
 import { buildHtml } from "./send-notifications";
 import { isDevelopmentMode } from "../settings/development-mode";
+import { userMode } from "./account-mode";
 import { automaticEmby } from "./automatic-emby";
 
 /**
@@ -72,7 +73,7 @@ export async function enforceConcurrencyEscalation(
     reasserted: [],
   };
   const policy = getConcurrencyPolicy(database);
-  if (isDevelopmentMode(database)) return outcome;
+  if (isDevelopmentMode(database) || userMode(database)) return outcome;
   if (!policy.enabled) return outcome;
   if (!emby?.configured || !emby.listSessions) return outcome;
   emby = automaticEmby(database, emby);
@@ -102,13 +103,13 @@ export async function enforceConcurrencyEscalation(
   const nowMs = now.getTime();
 
   for (const member of members) {
-    if (isDevelopmentMode(database)) break;
+    if (isDevelopmentMode(database) || userMode(database)) break;
     const userId = member.embyUserId!;
     // 管理员不受影响：即便这个 Emby 账号被登记成了会员，也不进冻结流程。
     if (await resolver.isAdministrator(userId)) continue;
     // 上限：登记值 → 否则默认路数；null = 不限（管理员或默认路数为 0）→ 没有可执行的限制。
     const limit = await resolver.limitFor(userId);
-    if (isDevelopmentMode(database)) break;
+    if (isDevelopmentMode(database) || userMode(database)) break;
     if (limit == null) continue;
 
     const count = sessions.filter(

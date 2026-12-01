@@ -9,6 +9,12 @@ export const qqNumberSchema = z
   .regex(/^[0-9]+$/);
 export const joinSourceSchema = z.string().trim().max(120);
 
+export function qqNumberFromEmail(email: string): string | null {
+  const match = /^(\d+)@qq\.com$/.exec(email);
+  const result = qqNumberSchema.safeParse(match?.[1]);
+  return result.success ? result.data : null;
+}
+
 export const memberProfileSchema = z.strictObject({
   qqNumber: qqNumberSchema.nullable(),
   joinSource: joinSourceSchema.nullable(),

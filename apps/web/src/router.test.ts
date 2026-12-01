@@ -25,7 +25,7 @@ describe("view <-> URL mapping", () => {
 
   it("falls back to the default view for unknown admin sub-paths", () => {
     expect(viewForPath("/login/does-not-exist")).toBe("home");
-    expect(viewForPath("/login/tasks/")).toBe("tasks");
+    expect(viewForPath("/login/tasks/")).toBe("home");
   });
 
   it("recognises admin paths without swallowing lookalikes", () => {
@@ -72,6 +72,11 @@ describe("router", () => {
     await router.push("/login/recycle");
     await router.isReady();
     expect(router.currentRoute.value.path).toBe("/login");
+    for (const path of ["/login/tasks", "/login/missing-episodes"]) {
+      await router.push(path);
+      expect(router.currentRoute.value.path).toBe("/login");
+      expect(viewFromRoute(router.currentRoute.value)).toBe("home");
+    }
   });
 
   it("matches any path so the SPA shell can render (server does the rest)", async () => {

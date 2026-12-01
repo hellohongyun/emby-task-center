@@ -34,8 +34,6 @@ export interface RuntimeSettings {
   embyEnabled: boolean;
   embyBaseUrl: string;
   embyApiKey: string;
-  /** 浏览器访问 Emby 的网页地址（缺集总览「在 Emby 查看」跳转用；空则回落 embyBaseUrl）。 */
-  embyWebUrl: string;
   /** 邮件通知（SMTP）：后台保存后立刻用于发信与「连接与自检」状态卡片。 */
   email: RuntimeEmailSettings;
   share115: { enabled: boolean; baseUrl: string; token: string };
@@ -45,7 +43,6 @@ let snapshot: RuntimeSettings = {
   embyEnabled: false,
   embyBaseUrl: "",
   embyApiKey: "",
-  embyWebUrl: "",
   share115: { enabled: false, baseUrl: "", token: "" },
   email: {
     host: "",
@@ -64,7 +61,6 @@ function readRuntimeSettings(database: AppDatabase): RuntimeSettings {
     embyEnabled: values["emby.enabled"],
     embyBaseUrl: values["emby.baseUrl"] || "",
     embyApiKey: values["emby.apiKey"] || "",
-    embyWebUrl: values["emby.webUrl"] || "",
     share115: {
       enabled: values["tgto.share115Enabled"],
       baseUrl: values["tgto.baseUrl"].trim(),
@@ -95,5 +91,5 @@ export function getRuntimeSettings(): RuntimeSettings {
   return snapshot;
 }
 
-/** 这些键改了**必须**重启：会话密钥要重新签发、Redis 连接是启动时建立的，无法热切换。 */
-export const RESTART_ONLY_KEYS: ReadonlySet<string> = new Set(["session.secret", "cache.redisUrl"]);
+/** 更新会话密钥后需要重启服务，由新密钥签发会话。 */
+export const RESTART_ONLY_KEYS: ReadonlySet<string> = new Set(["session.secret"]);

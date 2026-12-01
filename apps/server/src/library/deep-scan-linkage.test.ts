@@ -38,7 +38,7 @@ describe("compiled HTTP / SQLite / scan and portal worker linkage", () => {
     const second = fixture.request(scanPath, "POST");
     const started = performance.now();
     const reads = await Promise.all([
-      fixture.request("/api/tasks"),
+      fixture.request("/api/dashboard"),
       fixture.request("/api/library/roots/fixture/works?pageSize=1"),
       fixture.request(listPath),
       fixture.request("/health"),
@@ -94,7 +94,7 @@ describe("compiled HTTP / SQLite / scan and portal worker linkage", () => {
     try {
       const started = performance.now();
       const results = await Promise.all([
-        fixture.request("/api/tasks"),
+        fixture.request("/api/dashboard"),
         fixture.request(listPath),
         fixture.request("/api/library/roots"),
       ]);

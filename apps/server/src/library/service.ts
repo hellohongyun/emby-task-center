@@ -1,8 +1,5 @@
-import { matchInventoryToMediaItem } from "./inventory-matcher";
-export { matchInventoryToMediaItem } from "./inventory-matcher";
-import { applyRootPlan, disableMissingRoots, isSameMedia, synchronizeRoots } from "./root-state";
+import { applyRootPlan, disableMissingRoots, synchronizeRoots } from "./root-state";
 import { itemId, sanitizeItem } from "./scan-items";
-import { countFolderEpisodesForRoot } from "./scan-progress";
 import { persistScan, persistScanFailure } from "./scan-persistence";
 import { readInventory, readPublicRoot } from "./inventory-reader";
 import { createScanWriter } from "./scan-writer";
@@ -10,8 +7,7 @@ export { classifyItemMediaType } from "./scan-items";
 import { eq } from "drizzle-orm";
 import type { RootMediaType } from "@emby-task-center/contracts/media";
 import type { AppDatabase } from "@emby-task-center/database/client";
-import { libraryItems, mediaRoots, type MediaItemRow } from "@emby-task-center/database/schema";
-import { calculateMissing } from "./gap-calculator";
+import { mediaRoots } from "@emby-task-center/database/schema";
 import { planRootSync, type RootSyncPlan } from "./emby-roots";
 import type { ScannedMediaItem, ScanOutput } from "./scan-types";
 import { checkedScanResult } from "./scan-result";
@@ -53,7 +49,7 @@ export interface LibraryInventory {
 export type ScanRoot = (path: string, log?: WorkflowLog) => Promise<ScanOutput>;
 
 interface ScanContext {
-  trigger?: "manual" | "startup" | "interval" | "automation" | "task-alias";
+  trigger?: "manual" | "startup" | "interval" | "automation";
   log?: WorkflowLog;
 }
 
@@ -75,21 +71,12 @@ export interface LibraryService {
   listRoots(): LibraryRoot[];
   scanRoot(rootId: string, context?: ScanContext): Promise<LibraryScanResult | null>;
   scanEnabledRoots(context?: ScanContext): Promise<void>;
-  matchInventory(mediaItem: MediaItemRow): number;
   getInventory(rootId: string): LibraryInventory | null;
   getInventoryPayload(rootId: string): string | null;
   invalidateInventory(rootId?: string): void;
   getItem(rootId: string, itemId: string): LibraryInventoryItem | null;
-  getMissingEpisodes(
-    rootId: string,
-    itemId: string,
-    mode: "seasonal" | "absolute",
-    expected: readonly number[],
-  ): number[] | null;
   rootIdForPath?(containerPath: string): string | null;
   refreshRoots?(): Promise<RootRefreshOutcome>;
-  listRootFolders?(rootId: string): string[];
-  countFolderEpisodes?(rootId: string, folderPath: string): number;
 }
 
 export function createLibraryService(
@@ -181,8 +168,8 @@ export function createLibraryService(
         complete: batch.complete,
       });
       if (database) {
-        if (writer) await writer.persist(root, sanitized, startedAt, roots, batch.complete);
-        else persistScan(database, root, sanitized, startedAt, roots, batch.complete);
+        if (writer) await writer.persist(root, sanitized, startedAt, batch.complete);
+        else persistScan(database, root, sanitized, startedAt, batch.complete);
       } else
         memory.set(
           rootId,
@@ -257,7 +244,6 @@ export function createLibraryService(
       );
       if (failures.length) throw new AggregateError(failures, `${failures.length} media root scan(s) failed.`);
     },
-    matchInventory: (mediaItem) => (database ? matchInventoryToMediaItem(database, mediaItem, roots) : 0),
     getInventory(rootId) {
       const root = roots.find((candidate) => candidate.id === rootId);
       if (!root || !isEnabled(root)) {
@@ -283,48 +269,6 @@ export function createLibraryService(
     },
     rootIdForPath(containerPath) {
       return roots.find((root) => root.path === containerPath)?.id ?? null;
-    },
-    getMissingEpisodes(rootId, requestedId, mode, expected) {
-      const inventory = service.getInventory(rootId);
-      if (!inventory) return null;
-      const item = inventory.items.find((candidate) => candidate.id === requestedId);
-      if (!item) return null;
-      const related = inventory.items.filter((candidate) => isSameMedia(candidate, item));
-      const sameSeason =
-        mode === "seasonal" && item.identity.parsedSeason !== null
-          ? related.filter((candidate) => candidate.identity.parsedSeason === item.identity.parsedSeason)
-          : related;
-      const stored = sameSeason.flatMap((candidate) =>
-        mode === "absolute" ? candidate.identity.absoluteEpisodeNumbers : candidate.identity.episodeNumbers,
-      );
-      return calculateMissing(expected, stored);
-    },
-    listRootFolders(rootId) {
-      const root = roots.find((candidate) => candidate.id === rootId);
-      if (!root || !database) return [];
-      const rootRow = database.select().from(mediaRoots).where(eq(mediaRoots.containerPath, root.path)).get();
-      if (!rootRow) return [];
-      // ????? STRM ???????????????????????
-      const folders = new Set<string>();
-      for (const row of database
-        .select({ relativePath: libraryItems.relativePath })
-        .from(libraryItems)
-        .where(eq(libraryItems.mediaRootId, rootRow.id))
-        .all()) {
-        const directory = row.relativePath.slice(0, row.relativePath.lastIndexOf("/"));
-        if (!directory) continue;
-        let current = "";
-        for (const segment of directory.split("/")) {
-          current = current ? current + "/" + segment : segment;
-          folders.add(current);
-        }
-      }
-      return [...folders].sort((left, right) => left.localeCompare(right));
-    },
-    countFolderEpisodes(rootId, folderPath) {
-      const root = roots.find((candidate) => candidate.id === rootId);
-      if (!root || !database) return 0;
-      return countFolderEpisodesForRoot(database, root, folderPath);
     },
     async refreshRoots(): Promise<RootRefreshOutcome> {
       if (!provider) return { plan: { added: [], updated: [], removed: [] } };

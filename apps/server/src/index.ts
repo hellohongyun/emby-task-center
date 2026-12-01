@@ -8,21 +8,14 @@ import { migrateLegacyConfig } from "./settings/legacy-migration";
 import { ensureSessionSecret, readSettings, redactSecrets, seedSettingsFromEnv } from "./settings/store";
 import { createDatabase } from "@emby-task-center/database/client";
 import { createLibraryService } from "./library/service";
-import { createMissingEpisodeScanner } from "./library/missing-episode-scan";
-import { closeMissingRootReader } from "./library/missing-root-reader";
 import { createEmbyScan } from "./library/emby-scanner";
 import { createEmbyRootsSource } from "./library/emby-roots";
 import { createTmdbClient } from "./tmdb/client";
 import { createEmbyClient } from "./integrations/emby-client";
 import { getRuntimeSettings, initRuntimeSettings } from "./settings/runtime";
 import { createEmailNotifier } from "./notifications/email-service";
-import { createTgtoDriveClientFromConfig } from "./integrations/tgtodrive-client";
 import { createLogger } from "./logging/logger";
-import { createCacheStore } from "./trending/cache";
 import { createTrendingService } from "./trending/service";
-import { createPansouClient } from "./pansou/pansou-client";
-import { createResourceTokenStore } from "./pansou/resource-tokens";
-import { ALL_PLATFORMS, type PansouPlatformKey } from "./pansou/pansou-filter";
 import { installShutdown } from "./shutdown";
 import { createVirtualLibraryProxy } from "./virtual-libraries/proxy";
 import { startQqAvatarRefresh } from "./subscriptions/qq-avatar-refresh";
@@ -30,6 +23,12 @@ import { drainQqAvatarSync } from "./subscriptions/member-qq-avatar";
 import { startShare115Worker } from "./share-115/worker";
 import { isDevelopmentMode } from "./settings/development-mode";
 import { privateDiagnosticMessage } from "./virtual-libraries/private-diagnostics";
+import { createTencentSource } from "./tencent/source";
+import { createTencentAnimeService } from "./tencent/service";
+import { createTencentIdentityProvider } from "./tencent/identity-provider";
+import { startTencentAnimeRuntime } from "./scheduling/tencent-anime";
+import { createTencentSystemLibraryService } from "./virtual-libraries/tencent-system/service";
+import { startTencentSystemLibraryRuntime } from "./scheduling/tencent-system-libraries";
 
 // P3：bootstrap 变量集中解析（其余配置一律来自数据库设置）。
 const bootstrap = readBootstrapEnv();
@@ -96,21 +95,54 @@ const library = createLibraryService(createEmbyRootsSource(emby), createEmbyScan
   logger,
 });
 const tmdb = createTmdbClient({ token: settings["tmdb.token"] });
-// 全库缺集检测器：同一实例交给 HTTP 路由（读状态/手动触发）与后台定时任务（每小时一轮）。
-// Emby 用来校验 TMDB 标识（库里同名但 TMDB id 对不上的条目不报缺集）。
-const missingEpisodeScanner = createMissingEpisodeScanner({ database: database.db, tmdb, emby });
-// TgtoDrive 执行搜索、转存、整理和 STRM，应用记录会员转存任务及处理结果。
+// TgtoDrive 执行 115 转存，应用记录提交与处理结果。
 // 并发限播由会话看门狗执行（见 scheduling/runtime.ts），不在请求层拦截。
 // 旧版 AI 通知/队列（LitePan + AI 自动化）已移除。
 const embyEnabled = settings["emby.enabled"] && Boolean(embyBaseUrl && embyApiKey);
 const publicEmbyBaseUrl = embyBaseUrl;
-const trendingCache = await createCacheStore(settings["cache.redisUrl"] || undefined);
 const trendingService = createTrendingService({
   database: database.db,
   tmdbToken: settings["tmdb.token"],
-  cache: trendingCache,
   log: (event, message) => logger.info({ event, message: message ?? event }),
 });
+const tencentAnime = createTencentAnimeService({
+  database: database.db,
+  source: createTencentSource(),
+  identityProvider: createTencentIdentityProvider(emby, settings["tmdb.token"] ? tmdb : undefined),
+  inventoryCache: true,
+  inventoryPolicy: () => ({
+    enabled: getRuntimeSettings().embyEnabled && emby.configured,
+    maxAgeMs:
+      Math.max(
+        60,
+        15 +
+          2 *
+            (settings["library.scanIntervalMinutes"] > 0
+              ? settings["library.scanMode"] === "fixed"
+                ? settings["library.scanIntervalMinutes"]
+                : settings["library.idleScanIntervalMinutes"]
+              : 0),
+      ) * 60_000,
+  }),
+  log: (entry) => {
+    const event = { ...entry, module: "tencent-video" };
+    if (entry.event.endsWith("failed")) logger.warn(event);
+    else logger.info(event);
+  },
+});
+
+// 腾讯榜单系统虚拟库：复用上面腾讯服务的分类快照（同一套采集、智能匹配与库存结论），
+// 只把「当前在榜 + 可靠关联 + 实际可播放」的成员发布为共享快照，播放器读取时再按账号权限过滤。
+const tencentSystemLibraries = createTencentSystemLibraryService({
+  database: database.db,
+  readCatalog: (category) => tencentAnime.catalogSnapshot(category),
+  log: (entry) => {
+    const event = { ...entry, module: "virtual-library" };
+    if (entry.event.endsWith("failed")) logger.warn(event);
+    else logger.info(event);
+  },
+});
+tencentSystemLibraries.ensureInitialized();
 
 // 保存即生效：SMTP 参数每次发信时从运行时快照现取（与 Emby 客户端同一套机制）。
 // 以前是启动时读一次快照，后台配好 SMTP 后状态卡片仍显示"未配置"、测试邮件也发不出去，直到重启。
@@ -130,25 +162,7 @@ if (email.deliveryDisabled) {
     message: "当前环境已禁用邮件发送，验证码、测试邮件、通知及补发均不会投递。",
   });
 }
-const movieTaskRetentionHours = settings["tasks.movieRetentionHours"];
 
-// PanSou 聚合搜索（后端代理）：前端只拿 resourceId，链接与网盘名留在服务端。
-const pansouClient = createPansouClient({
-  baseUrl: settings["pansou.baseUrl"],
-  src: settings["pansou.searchSrc"],
-  timeoutMs: settings["pansou.timeoutMs"],
-});
-const pansouTokens = createResourceTokenStore();
-// 只保留系统认识的平台键（注册表里是自由字符串数组）。
-const pansouEnabledPlatforms = settings["pansou.enabledPlatforms"].filter((platform): platform is PansouPlatformKey =>
-  (ALL_PLATFORMS as readonly string[]).includes(platform),
-);
-// TgtoDrive 客户端：面板源资源检索（只读搜索，不再有"确认入库"链路）。
-const tgtoDriveClient = createTgtoDriveClientFromConfig({
-  baseUrl: settings["tgto.baseUrl"],
-  username: settings["tgto.username"],
-  password: settings["tgto.password"],
-});
 const share115 = startShare115Worker({
   database: database.db,
   logger,
@@ -180,6 +194,8 @@ const virtualLibraryProxy = createVirtualLibraryProxy({
   },
 });
 const app = createApp({
+  tencentAnime,
+  tencentSystemLibraries,
   virtualLibraryProxy,
   database: database.db,
   auth: {
@@ -212,16 +228,11 @@ const app = createApp({
     email: () => email.configured,
   },
   integrationServices: { emby, email },
-  taskRetentionHours: movieTaskRetentionHours,
+  onEmbySettingsChanged: () => void runtime.runEmbyAccountSync(),
   trending: trendingService,
   publicEmbyBaseUrl,
-  pansou: pansouClient,
-  pansouTokens,
-  pansouEnabledPlatforms,
-  tgtoDrive: tgtoDriveClient,
   share115,
   usageSampleIntervalMs: Math.max(10_000, settings["usage.sampleSeconds"] * 1_000),
-  missingEpisodeScanner,
 });
 
 const runtime = startRuntime({
@@ -233,9 +244,8 @@ const runtime = startRuntime({
   emby,
   email,
   embyEnabled,
-  movieTaskRetentionHours,
+  accountSyncEnabled: () => getRuntimeSettings().embyEnabled && emby.configured,
   trending: trendingService,
-  missingEpisodeScanner,
 });
 const avatarRefresh = startQqAvatarRefresh({
   database: database.db,
@@ -251,19 +261,32 @@ const server = app.listen(port, () => {
   });
 });
 trendingService.start();
+const tencentRuntime = startTencentAnimeRuntime(tencentAnime, () => {
+  logger.warn({ event: "tencent_anime_check_failed", module: "tencent-video", message: "腾讯视频同步检查失败" });
+});
+const tencentSystemRuntime = startTencentSystemLibraryRuntime(tencentSystemLibraries, () => {
+  logger.warn({
+    event: "tencent_system_libraries_check_failed",
+    module: "virtual-library",
+    message: "腾讯榜单系统库成员更新检查失败",
+  });
+});
 void virtualLibraryProxy.start();
 
 installShutdown({
   server,
   stopRuntime: () => {
+    tencentRuntime.stop();
+    tencentSystemRuntime.stop();
     runtime.stop();
     avatarRefresh.stop();
     share115.stop();
   },
   cleanup: [
+    { name: "tencent_anime", close: () => tencentAnime.close() },
+    { name: "tencent_system_libraries", close: () => tencentSystemLibraries.close() },
     { name: "virtual_library_proxy", close: () => virtualLibraryProxy.close() },
     { name: "public_library", close: () => app.locals.closePublicLibrary?.() },
-    { name: "missing_root_reader", close: () => closeMissingRootReader(database.db) },
     { name: "library", close: () => library.close?.() },
     { name: "share_115", close: () => share115.close() },
     {

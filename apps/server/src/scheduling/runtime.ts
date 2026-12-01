@@ -7,24 +7,14 @@
  * 依赖全部显式传入（不再从进程环境或模块级单例取），因此可以直接在测试里驱动单个任务。
  */
 import type { AppDatabase } from "@emby-task-center/database/client";
-import {
-  applyScheduledAirProgress,
-  listTasks,
-  sweepExpiredCompletedIngestTasks,
-} from "@emby-task-center/task-domain/task-service";
-
 import type { EmbyClient } from "../integrations/emby-client";
 import type { EmailNotifier } from "../notifications/email-service";
-import { refreshTvTaskAirProgress } from "../library/air-progress";
-import type { MissingEpisodeScanner } from "../library/missing-episode-scan";
 import { createScanCoordinator, type ScanCoordinator } from "../library/scan-coordinator";
-import { createScanScheduler } from "../library/scan-scheduler";
 import { createScanRetryGate } from "../library/scan-retry";
 import type { LibraryService } from "../library/service";
 import { cleanupOrphanMediaItems, enrichMediaMetadata, matchUnresolvedToTmdb } from "../library/tmdb-enrichment";
 import type { Logger } from "../logging/logger";
 import { safeError } from "../logging/safe-error";
-import { runProgressScanCycle } from "../scheduling/progress-scan-cycle";
 import { createConcurrencyEscalationRunner } from "./concurrency-escalation-runner";
 import { createSingleRoundRunner } from "./single-round-runner";
 import { startMediaRequestRetention } from "./media-request-retention";
@@ -41,6 +31,8 @@ import { syncAllStreamLimits } from "../subscriptions/emby-account";
 import { runMembershipReminders } from "../subscriptions/reminders";
 import { syncDriveExpiryEmbyAccess } from "../subscriptions/drive-expiry-emby-sync";
 import { linkOrphanEmbyUsers } from "../subscriptions/emby-member-sync";
+import { userMode } from "../subscriptions/account-mode";
+import { syncUserModeAccounts } from "../subscriptions/emby-user-import";
 import { workflowLog } from "../logging/workflow-log";
 import { syncEmbyActivityLog } from "../usage/activity-log";
 import { pruneUsageHistory } from "../usage/usage-store";
@@ -57,10 +49,8 @@ export interface RuntimeDeps {
   emby: EmbyClient;
   email: EmailNotifier;
   embyEnabled: boolean;
-  movieTaskRetentionHours: number;
+  accountSyncEnabled?: () => boolean;
   trending: TrendingService;
-  /** 全库缺集检测器：定时全量比对 TMDB 已播与库内已存（结果供「缺集总览」读取）。 */
-  missingEpisodeScanner: MissingEpisodeScanner;
   /** 优雅退出时要一起收尾的资源（Telegram 传输层等）。 */
   onShutdown?: Array<() => void | Promise<void>>;
 }
@@ -68,7 +58,7 @@ export interface RuntimeDeps {
 export interface RuntimeHandle {
   runLibraryScan(trigger: "startup" | "interval" | "automation"): Promise<void>;
   runTmdbEnrichment(trigger: "startup" | "interval" | "automation" | "manual"): Promise<void>;
-  runMissingEpisodeScan(trigger: "startup" | "interval" | "manual"): Promise<void>;
+  runEmbyAccountSync(): Promise<void>;
   stop(): void;
 }
 
@@ -88,13 +78,14 @@ export function startRuntime(deps: RuntimeDeps): RuntimeHandle {
   let stopped = false;
 
   const scanRetry = createScanRetryGate();
+  let lastScanAt = Date.now();
   let scanTrigger: "startup" | "interval" | "automation" = "startup";
   const scanCoordinator: ScanCoordinator = createScanCoordinator({
     // 库根刷新也在协调器内，避免每个定时调用各自请求 Emby / 修改库根。
     scan: () => scanLibraryRoots(scanTrigger),
     recordScan: () => {
       scanRetry.succeeded();
-      recordScheduledScan();
+      lastScanAt = Date.now();
     },
     recordFailure: () => scanRetry.failed(),
   });
@@ -211,37 +202,15 @@ export function startRuntime(deps: RuntimeDeps): RuntimeHandle {
   }
 
   const scanIntervalMinutes = settings["library.scanIntervalMinutes"];
-  const scanScheduler = createScanScheduler({
-    mode: settings["library.scanMode"],
-    activeIntervalMinutes: scanIntervalMinutes || 30,
-    fixedIntervalMinutes: scanIntervalMinutes || 30,
-    idleFallbackMinutes: settings["library.idleScanIntervalMinutes"],
-    episodeDelayHours: 3,
-  });
-
-  function readScanScheduleTasks() {
-    return listTasks(database).map((task) => ({
-      id: task.id,
-      missingCount: task.missingEpisodes.length,
-      releaseDays: task.releaseDays,
-      releaseTime: task.releaseTime,
-    }));
-  }
-
-  function recordScheduledScan(): void {
-    // 先观察扫描后的任务状态，再记录扫描时间，避免启动后把已有缺集误判为尚未扫描的新缺集。
-    scanScheduler.decide(readScanScheduleTasks());
-    scanScheduler.recordScan();
-  }
+  const scheduledMinutes =
+    settings["library.scanMode"] === "fixed" ? scanIntervalMinutes : settings["library.idleScanIntervalMinutes"];
 
   async function runScheduledLibraryScan(): Promise<void> {
-    if (scanIntervalMinutes === 0 || scanCoordinator.isRunning() || !scanRetry.canAttempt()) return;
-    const decision = scanScheduler.decide(readScanScheduleTasks());
-    if (!decision.shouldScan) return;
-    await runLibraryScan("interval");
+    if (stopped || scanCoordinator.isRunning() || !scanRetry.canAttempt()) return;
+    if (Date.now() - lastScanAt >= scheduledMinutes * 60_000) await runLibraryScan("interval");
   }
 
-  if (scanIntervalMinutes > 0) {
+  if (scanIntervalMinutes > 0 && scheduledMinutes > 0) {
     timers.push(
       setInterval(
         () =>
@@ -273,128 +242,6 @@ export function startRuntime(deps: RuntimeDeps): RuntimeHandle {
     ),
   );
 
-  let airProgressRefreshing = false;
-  async function runAirProgressRefresh(): Promise<void> {
-    if (airProgressRefreshing) return;
-    airProgressRefreshing = true;
-    try {
-      await runProgressScanCycle({
-        scanEnabled: scanIntervalMinutes > 0,
-        refreshProgress: () => refreshTvTaskAirProgress(database, tmdb),
-        scanIfDue: runScheduledLibraryScan,
-        notifyPending: async () => undefined,
-      });
-      logger.info({ event: "air_progress_refreshed", message: "已播进度已刷新" });
-    } catch (error) {
-      logger.error({
-        event: "air_progress_refresh_failed",
-        message: "已播进度刷新失败",
-        detail: JSON.stringify({ error: safeError(error) }),
-      });
-    } finally {
-      airProgressRefreshing = false;
-    }
-  }
-
-  async function runScheduledAirProgress(): Promise<void> {
-    try {
-      const updated = applyScheduledAirProgress(database);
-      if (updated > 0) {
-        await runProgressScanCycle({
-          scanEnabled: scanIntervalMinutes > 0,
-          refreshProgress: async () => undefined,
-          scanIfDue: runScheduledLibraryScan,
-          notifyPending: async () => undefined,
-        });
-        logger.info({ event: "scheduled_air_progress_applied", message: `已按排期更新 ${updated} 个任务已播数` });
-      }
-    } catch (error) {
-      logger.error({
-        event: "scheduled_air_progress_failed",
-        message: "排期已播数更新失败",
-        detail: JSON.stringify({ error: safeError(error) }),
-      });
-    }
-  }
-
-  const airProgressIntervalMinutes = settings["library.airProgressRefreshMinutes"];
-  if (airProgressIntervalMinutes > 0) {
-    timers.push(setInterval(() => void runAirProgressRefresh(), airProgressIntervalMinutes * 60_000));
-  }
-  void runAirProgressRefresh();
-  timers.push(setInterval(() => void runScheduledAirProgress(), 60_000));
-  void runScheduledAirProgress();
-
-  // 全库缺集检测（缺集总览的数据来源）：默认每小时一轮，启动后先跑一次把快照建起来。
-  // 检测器自带"跑着一轮就不再排队"的保护，这里再加一层避免日志重复。
-  let missingEpisodeScanning = false;
-  async function runMissingEpisodeScan(trigger: "startup" | "interval" | "manual"): Promise<void> {
-    if (missingEpisodeScanning) return;
-    missingEpisodeScanning = true;
-    try {
-      await deps.missingEpisodeScanner.run(trigger);
-      const status = deps.missingEpisodeScanner.status();
-      logger.info({
-        event: "missing_episode_scan_completed",
-        message:
-          `全库缺集检测完成：${status.missingShows} 部缺 ${status.missingEpisodes} 集` +
-          `（另有 ${status.pendingShows} 部今日更新 ${status.pendingEpisodes} 集待入库，不计缺集）`,
-        detail: JSON.stringify({
-          trigger,
-          total: status.total,
-          missingShows: status.missingShows,
-          missingEpisodes: status.missingEpisodes,
-          pendingShows: status.pendingShows,
-          pendingEpisodes: status.pendingEpisodes,
-          suspectShows: status.suspectShows,
-          mismatches: status.mismatches,
-          failed: status.failed,
-        }),
-      });
-    } catch (error) {
-      logger.error({
-        event: "missing_episode_scan_failed",
-        message: "全库缺集检测失败",
-        detail: JSON.stringify({ trigger, error: safeError(error) }),
-      });
-    } finally {
-      missingEpisodeScanning = false;
-    }
-  }
-  const missingEpisodeScanIntervalMinutes = settings["library.missingEpisodeScanIntervalMinutes"];
-  if (missingEpisodeScanIntervalMinutes > 0) {
-    timers.push(setInterval(() => void runMissingEpisodeScan("interval"), missingEpisodeScanIntervalMinutes * 60_000));
-    void runMissingEpisodeScan("startup");
-  }
-
-  // 已入库电影任务到期自动清理：完成后 retentionHours（默认 24，0 关闭）小时销毁任务
-  async function runTaskRetentionSweep(): Promise<void> {
-    const removed = sweepExpiredCompletedIngestTasks(database, deps.movieTaskRetentionHours);
-    if (removed > 0) {
-      logger.info({
-        event: "completed_movie_tasks_swept",
-        message: "已清理到期的已完成电影任务",
-        detail: JSON.stringify({ count: removed }),
-      });
-    }
-  }
-  if (deps.movieTaskRetentionHours > 0) {
-    timers.push(
-      setInterval(
-        () =>
-          void runTaskRetentionSweep().catch((error) => {
-            logger.error({
-              event: "task_retention_sweep_failed",
-              message: "已入库电影自动清理失败",
-              detail: JSON.stringify({ error: safeError(error) }),
-            });
-          }),
-        30 * 60_000,
-      ),
-    );
-  }
-  void runTaskRetentionSweep();
-
   // 会员临期/到期提醒：每 6 小时检查一次，每个状态只提醒一次（到期前 3 天 + 到期各一封）
   async function runMembershipReminderSweep(): Promise<void> {
     try {
@@ -410,6 +257,41 @@ export function startRuntime(deps: RuntimeDeps): RuntimeHandle {
       logger.error({ event: "membership_reminders_failed", message: "会员提醒处理失败", detail: safeError(error) });
     }
   }
+
+  const accountSyncEnabled = deps.accountSyncEnabled ?? (() => deps.embyEnabled);
+  const canSyncEmbyAccounts = () => !stopped && accountSyncEnabled();
+  const embyMemberLink = createSingleRoundRunner(async (): Promise<void> => {
+    if (!canSyncEmbyAccounts()) return;
+    const syncingUsers = userMode(database);
+    if (!syncingUsers && isDevelopmentMode(database)) return;
+    const outcome = syncingUsers
+      ? await syncUserModeAccounts(database, emby, {
+          automatic: true,
+          logger,
+          running: canSyncEmbyAccounts,
+        })
+      : await linkOrphanEmbyUsers(
+          database,
+          automaticEmby(database, emby),
+          undefined,
+          logger,
+          () => canSyncEmbyAccounts() && !isDevelopmentMode(database) && !userMode(database),
+        );
+    if (!outcome.linked.length && !outcome.adopted.length) return;
+    logger.info({
+      event: "emby_member_autolink",
+      message: "已同步 Emby 账号",
+      detail: JSON.stringify({
+        linked: outcome.linked.map((item) => ({ email: item.email, expiresAt: item.expiresAt })),
+        adopted: outcome.adopted.map((item) => item.email),
+        skipped: outcome.skipped.length,
+      }),
+    });
+  });
+  guardTimers.push(() => embyMemberLink.stop());
+  const runEmbyAccountSync = () => embyMemberLink.run().catch(() => undefined);
+  timers.push(setInterval(() => void runEmbyAccountSync(), 10 * 60_000));
+  void runEmbyAccountSync();
 
   if (deps.embyEnabled) {
     timers.push(setInterval(() => void runMembershipReminderSweep(), 6 * 60 * 60_000));
@@ -477,33 +359,6 @@ export function startRuntime(deps: RuntimeDeps): RuntimeHandle {
     timers.push(setInterval(() => void activitySync.run(), 10 * 60_000));
     void activitySync.run();
 
-    // Emby 账号 → 会员 的强制自动绑定：启动时先跑一次（把已有孤儿账号立刻收编），
-    // 之后每 10 分钟一轮——Emby 后台新加的号最多 10 分钟就会出现在会员表里（可用邮箱验证码登录）。
-    // 放在 syncAllStreamLimits 之前：新绑定的会员会被这一轮的上限同步一起覆盖。
-    const embyMemberLink = createSingleRoundRunner(async (): Promise<void> => {
-      if (isDevelopmentMode(database)) return;
-      const outcome = await linkOrphanEmbyUsers(
-        database,
-        automaticEmby(database, emby),
-        undefined,
-        logger,
-        () => !isDevelopmentMode(database),
-      );
-      if (!outcome.linked.length && !outcome.adopted.length) return;
-      logger.info({
-        event: "emby_member_autolink",
-        message: "已把 Emby 账号自动绑定为会员",
-        detail: JSON.stringify({
-          linked: outcome.linked.map((item) => ({ email: item.email, expiresAt: item.expiresAt })),
-          adopted: outcome.adopted.map((item) => item.email),
-          skipped: outcome.skipped.length,
-        }),
-      });
-    });
-    guardTimers.push(() => embyMemberLink.stop());
-    timers.push(setInterval(() => void embyMemberLink.run().catch(() => undefined), 10 * 60_000));
-    void embyMemberLink.run().catch(() => undefined);
-
     // 并发上限说明：此 Emby 服务既不执行用户级 SimultaneousStreamLimit，也不因停用账号拦截"已登录设备"的播放，
     // 所以限制只能由 App 侧执行：看门狗实时中断（限内兜底），超限升级到点直接冻结（冻结同时断会话 + 踢设备）。
     void syncAllStreamLimits(database, emby).catch(() => undefined);
@@ -536,6 +391,7 @@ export function startRuntime(deps: RuntimeDeps): RuntimeHandle {
     });
     const streamGuardTick = async (): Promise<void> => {
       if (stopped) return;
+      if (userMode(database)) return scheduleGuard(5_000);
       if (guardRunning) return scheduleGuard(1_000);
       guardRunning = true;
       try {
@@ -567,10 +423,6 @@ export function startRuntime(deps: RuntimeDeps): RuntimeHandle {
     // 而回收的判定对象（入库内容）已经不存在了。
   }
 
-  // 投稿自动入库（每 5 分钟把 pending 投稿转成任务并触发 TgtoDrive）已删除：
-  // 应用不再创建任务，转任务这件事整体移出应用。
-  // 「入库完成邮件」（轮询已转任务且已完成的投稿）也已随投稿功能整体删除。
-
   // 使用记录保留清理：每小时一次（未结束的区间不删，正在播的那段不会被抹掉）。
   const runUsageRetention = (): void => {
     try {
@@ -600,7 +452,7 @@ export function startRuntime(deps: RuntimeDeps): RuntimeHandle {
   return {
     runLibraryScan,
     runTmdbEnrichment,
-    runMissingEpisodeScan,
+    runEmbyAccountSync,
     stop(): void {
       if (stopped) return;
       stopped = true;

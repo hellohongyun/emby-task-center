@@ -13,6 +13,8 @@ import { getDriveExpiry } from "./drive-expiry";
 import { syncMemberQqAvatar } from "./member-qq-avatar";
 import { isDevelopmentMode } from "../settings/development-mode";
 import { automaticEmby } from "./automatic-emby";
+import { importedWithoutStreamLimit, readAccountMode, userMode } from "./account-mode";
+import { nativeStreamLimit, recordStreamLimit, streamPolicyKey } from "./stream-policy-ownership";
 
 function makePassword(): string {
   return randomBytes(12).toString("base64url");
@@ -36,12 +38,23 @@ export async function syncEmbyStreamLimit(
   userId: string,
   maxStreams: number | null,
 ): Promise<boolean> {
-  if (!emby?.configured || !userId) return false;
+  const mode = readAccountMode(database);
+  if (mode.mode === "user" || !emby?.configured || !userId) return false;
   const service = createEmbyUserService(emby);
+  const member = database.select().from(submissionUsers).where(eq(submissionUsers.embyUserId, userId)).get();
+  if (member && importedWithoutStreamLimit(mode, member)) return true;
   const registered = maxStreams != null && maxStreams > 0 ? maxStreams : null;
-  const limit = registered ?? getConcurrencyPolicy(database).defaultStreamLimit;
+  const limit = Math.max(0, registered ?? getConcurrencyPolicy(database).defaultStreamLimit);
+  const key = streamPolicyKey(database, userId);
   try {
-    await service.applyPolicy(userId, { SimultaneousStreamLimit: limit > 0 ? limit : 0 });
+    const previous = await service.applyPolicy(userId, { SimultaneousStreamLimit: limit }, () => {
+      const current = readAccountMode(database);
+      return (
+        current.mode === "member" && current.revision === mode.revision && key === streamPolicyKey(database, userId)
+      );
+    });
+    if (!previous) return false;
+    recordStreamLimit(database, key, nativeStreamLimit(previous), limit);
     return true;
   } catch {
     return false;
@@ -50,7 +63,7 @@ export async function syncEmbyStreamLimit(
 
 /** 启动/上线时把每个有关联 Emby 账号的会员的并发上限补同步一遍（自愈：让旧数据也生效）。 */
 export async function syncAllStreamLimits(database: AppDatabase, emby: EmbyClient | undefined): Promise<number> {
-  if (isDevelopmentMode(database) || !emby?.configured) return 0;
+  if (isDevelopmentMode(database) || userMode(database) || !emby?.configured) return 0;
   emby = automaticEmby(database, emby);
   const members = database
     .select()
@@ -59,7 +72,7 @@ export async function syncAllStreamLimits(database: AppDatabase, emby: EmbyClien
     .filter((m) => m.embyUserId);
   let synced = 0;
   for (const member of members) {
-    if (isDevelopmentMode(database)) break;
+    if (isDevelopmentMode(database) || userMode(database)) break;
     if (!member.embyUserId) continue;
     if (await syncEmbyStreamLimit(database, emby, member.embyUserId, member.embyMaxStreams)) synced++;
   }
@@ -75,6 +88,7 @@ export async function provisionEmbyAccount(
   logger?: WorkflowLogger,
 ): Promise<{ embyUserId: string; embyUsername: string; password: string }> {
   const normalized = normalizeEmail(email);
+  if (userMode(database)) throw new Error("member_mode_required");
   const member = database.select().from(submissionUsers).where(eq(submissionUsers.email, normalized)).get();
   if (!member) throw new Error("member_not_found");
   if (!member.enabled || memberStatus(member, new Date()) === "expired") throw new Error("member_access_blocked");
@@ -105,7 +119,7 @@ export async function disableExpiredEmbyUsers(
   emby: EmbyClient | undefined,
   now = new Date(),
 ): Promise<number> {
-  if (isDevelopmentMode(database) || !emby?.configured) return 0;
+  if (isDevelopmentMode(database) || userMode(database) || !emby?.configured) return 0;
   emby = automaticEmby(database, emby);
   const members = database
     .select()

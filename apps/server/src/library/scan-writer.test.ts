@@ -82,32 +82,32 @@ describe("scan persistence worker", () => {
   });
 
   it("persists actual inventory through the worker and keeps unchanged episode rows", async () => {
-    await writer.persist(root, items, startedAt, [root]);
+    await writer.persist(root, items, startedAt);
     const item = database.db.select().from(libraryItems).get();
     const episode = database.db.select().from(libraryEpisodes).get();
     expect(item).toMatchObject({ embyItemId: "fixture-episode", createdAt: startedAt, updatedAt: startedAt });
     expect(episode).toMatchObject({ libraryItemId: item!.id, episodeNumber: 1, createdAt: startedAt });
-    await writer.persist(root, items, "2026-10-01T00:00:00.000Z", [root]);
+    await writer.persist(root, items, "2026-10-01T00:00:00.000Z");
     expect(database.db.select().from(libraryItems).get()).toEqual(item);
     expect(database.db.select().from(libraryEpisodes).get()).toEqual(episode);
     expect(database.db.select().from(libraryScanRuns).all()).toHaveLength(2);
   });
 
   it("propagates worker failures and accepts a later valid request", async () => {
-    await expect(writer.persist({ ...root, path: "emby:missing-root" }, items, startedAt, [root])).rejects.toThrow(
+    await expect(writer.persist({ ...root, path: "emby:missing-root" }, items, startedAt)).rejects.toThrow(
       "Configured media root is not persisted",
     );
     expect(database.db.select().from(libraryItems).all()).toEqual([]);
-    await expect(writer.persist(root, items, startedAt, [root])).resolves.toBeUndefined();
+    await expect(writer.persist(root, items, startedAt)).resolves.toBeUndefined();
     expect(database.db.select().from(libraryItems).all()).toHaveLength(1);
   });
 
   it("passes the completeness boundary to the worker before removing unseen rows", async () => {
     const second = { ...items[0]!, embyItemId: "second", relativePath: "Fixture/Season 01/Fixture S01E02.strm" };
-    await writer.persist(root, [...items, second], startedAt, [root], true);
-    await writer.persist(root, items, startedAt, [root]);
+    await writer.persist(root, [...items, second], startedAt, true);
+    await writer.persist(root, items, startedAt);
     expect(database.db.select().from(libraryItems).all()).toHaveLength(2);
-    await writer.persist(root, items, startedAt, [root], true);
+    await writer.persist(root, items, startedAt, true);
     expect(database.db.select().from(libraryItems).all()).toHaveLength(1);
   });
 
@@ -119,11 +119,11 @@ describe("scan persistence worker", () => {
   });
 
   it("rejects pending and future work on close and releases the worker for cleanup", async () => {
-    const pending = writer.persist(root, items, startedAt, [root]);
+    const pending = writer.persist(root, items, startedAt);
     const rejected = expect(pending).rejects.toThrow("scan_writer_closed");
     await writer.close();
     await rejected;
-    await expect(writer.persist(root, items, startedAt, [root])).rejects.toThrow("scan_writer_closed");
+    await expect(writer.persist(root, items, startedAt)).rejects.toThrow("scan_writer_closed");
     await expect(writer.close()).resolves.toBeUndefined();
   });
 });

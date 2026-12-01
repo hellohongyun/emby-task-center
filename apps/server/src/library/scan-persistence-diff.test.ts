@@ -38,7 +38,7 @@ describe("differential scan persistence", () => {
     handle = createDatabase(":memory:");
     synchronizeRoots(handle.db, [root]);
     initial = [episode(1), episode(2)];
-    persistScan(handle.db, root, initial, firstAt, [root]);
+    persistScan(handle.db, root, initial, firstAt);
     handle.db.run(sql`CREATE TABLE scan_write_audit (table_name TEXT, operation TEXT, row_id INTEGER)`);
     // 用 SQLite 触发器记录实际写入；仅比较最终值无法发现「值没变但仍全量 UPDATE」的回退。
     for (const table of ["library_items", "library_episodes"]) {
@@ -63,7 +63,7 @@ describe("differential scan persistence", () => {
 
   it("does not write either inventory table for identical scans and preserves ids and timestamps", () => {
     const before = snapshot();
-    persistScan(handle.db, root, structuredClone(initial), nextAt, [root]);
+    persistScan(handle.db, root, structuredClone(initial), nextAt);
     expect(writes()).toEqual([]);
     expect(snapshot()).toEqual(before);
     expect(handle.db.select().from(libraryScanRuns).all()).toHaveLength(2);
@@ -73,7 +73,7 @@ describe("differential scan persistence", () => {
     const before = snapshot();
     const updated = structuredClone(initial);
     updated[0]!.posterPath = "emby:new-poster";
-    persistScan(handle.db, root, updated, nextAt, [root]);
+    persistScan(handle.db, root, updated, nextAt);
     const after = snapshot();
     expect(writes()).toEqual([{ table_name: "library_items", operation: "UPDATE", row_id: before.items[0]!.id }]);
     expect(after.episodes).toEqual(before.episodes);
@@ -85,7 +85,7 @@ describe("differential scan persistence", () => {
     const before = snapshot();
     const updated = structuredClone(initial);
     updated[0]!.identity.episodeNumbers = [3];
-    persistScan(handle.db, root, updated, nextAt, [root]);
+    persistScan(handle.db, root, updated, nextAt);
     const after = snapshot();
     const changedId = before.items[0]!.id;
     const untouchedId = before.items[1]!.id;
@@ -107,7 +107,7 @@ describe("differential scan persistence", () => {
     const updated = structuredClone(initial);
     updated[0]!.relativePath = "Renamed/Season 01/Renamed S01E01.strm";
     updated[0]!.sourceTitleHint = "Renamed";
-    persistScan(handle.db, root, updated, nextAt, [root]);
+    persistScan(handle.db, root, updated, nextAt);
     const after = snapshot();
     expect(after.items[0]).toEqual({
       ...before.items[0],

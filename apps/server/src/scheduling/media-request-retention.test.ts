@@ -100,8 +100,6 @@ describe("media request retention scheduling", () => {
   it("is started by the production runtime and stopped with the runtime handle", async () => {
     const settings = readSettings(database.db, {}).values;
     settings["library.scanIntervalMinutes"] = 0;
-    settings["library.airProgressRefreshMinutes"] = 0;
-    settings["library.missingEpisodeScanIntervalMinutes"] = 0;
     const runtime = startRuntime({
       database: database.db,
       settings,
@@ -111,9 +109,7 @@ describe("media request retention scheduling", () => {
       emby: { configured: false } as RuntimeDeps["emby"],
       email: { retryPending: vi.fn(async () => undefined) } as unknown as RuntimeDeps["email"],
       trending: { stop: vi.fn() } as unknown as RuntimeDeps["trending"],
-      missingEpisodeScanner: {} as RuntimeDeps["missingEpisodeScanner"],
       embyEnabled: false,
-      movieTaskRetentionHours: 0,
     });
     stop = () => runtime.stop();
     expect(sweep).toHaveBeenCalledTimes(1);

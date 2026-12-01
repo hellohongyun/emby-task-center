@@ -152,7 +152,7 @@ function Assert-StaticBuild {
     if ($LASTEXITCODE -ne 0) {
       throw "pnpm build failed with exit code $LASTEXITCODE"
     }
-    foreach ($entry in @("index", "scan-worker", "missing-scan-worker", "missing-root-worker", "public-library-worker")) {
+    foreach ($entry in @("index", "scan-worker", "public-library-worker")) {
       & node --check (Join-Path $projectRoot "dist/server/$entry.mjs")
       if ($LASTEXITCODE -ne 0) { throw "Compiled server entrypoint failed syntax check: $entry" }
     }
@@ -203,7 +203,7 @@ database.close();
 
   Invoke-Compose exec --no-TTY app node --eval @"
 const fs = require('node:fs');
-for (const entry of ['index', 'scan-worker', 'missing-scan-worker', 'missing-root-worker', 'public-library-worker']) {
+for (const entry of ['index', 'scan-worker', 'public-library-worker']) {
   if (!fs.statSync('/app/server/' + entry + '.mjs').isFile()) process.exit(1);
 }
 if (fs.existsSync('/media/strm')) throw new Error('Obsolete STRM mount present');
@@ -215,28 +215,24 @@ fs.unlinkSync('/tmp/docker-smoke-write.txt');
 fs.unlinkSync('/data/docker-smoke-write.txt');
 "@
 
-  Invoke-Compose exec --no-TTY app node --eval @"
-const Database = require('better-sqlite3');
-const database = new Database('/data/emby-task-center.db');
-const timestamp = new Date().toISOString();
-const media = database.prepare('INSERT INTO media_items (tmdb_id, media_type, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?) RETURNING id').get(2147483000, 'movie', 'Docker Smoke Persistence', timestamp, timestamp);
-database.prepare('INSERT INTO media_tasks (media_item_id, task_type, status, idempotency_key, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)').run(media.id, 'ingest', 'pending', 'docker-smoke-persistence', timestamp, timestamp);
-database.close();
-"@
-
   $session = New-AuthenticationSession
-  $tasks = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/tasks" `
-    -WebSession $session -TimeoutSec 15
-  if ($tasks.tasks.title -notcontains "Docker Smoke Persistence") {
-    throw "Authenticated task listing did not expose the seeded persistence fixture."
+  $headers = Invoke-WebRequest -Uri "http://127.0.0.1:$Port/api/auth/session" `
+    -UseBasicParsing -WebSession $session -TimeoutSec 15
+  if ($headers.StatusCode -ne 204) {
+    throw "Authenticated admin session could not be verified."
   }
+  $senderName = "Docker Smoke Persistence"
+  $settingsUrl = "http://127.0.0.1:$Port/api/settings"
+  $body = @{ values = @{ "email.fromName" = $senderName } } | ConvertTo-Json -Compress
+  $null = Invoke-RestMethod -Uri $settingsUrl -Method Patch -WebSession $session `
+    -ContentType "application/json" -Body $body -TimeoutSec 15
 
   Invoke-Compose up --detach --force-recreate --no-deps app
   Wait-ForHealth
   $session = New-AuthenticationSession
-  $tasks = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/tasks" `
-    -WebSession $session -TimeoutSec 15
-  if ($tasks.tasks.title -notcontains "Docker Smoke Persistence") {
+  $settings = Invoke-RestMethod -Uri $settingsUrl -WebSession $session -TimeoutSec 15
+  $persisted = $settings.groups | ForEach-Object { $_.settings } | Where-Object { $_.key -eq "email.fromName" }
+  if ($persisted.value -ne $senderName) {
     throw "SQLite persistence check failed after container recreation."
   }
 
@@ -245,7 +241,7 @@ database.close();
   if ($logs -match 'request_failed|uncaught|unhandled') {
     throw "Application logs contain an unexpected runtime error."
   }
-  Write-Host "Docker smoke passed: health, SPA, persistent SQLite, five server entries, read-only root and writable /data and /tmp."
+  Write-Host "Docker smoke passed: health, SPA, persistent SQLite, three server entries, read-only root and writable /data and /tmp."
 } finally {
   try {
     if ($composeStarted -and -not $Keep) {

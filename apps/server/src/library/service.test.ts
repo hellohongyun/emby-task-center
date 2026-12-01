@@ -15,20 +15,10 @@ import {
   libraryItems,
   libraryScanRuns,
   mediaItems,
+  mediaTasks,
   mediaRoots,
 } from "@emby-task-center/database/schema";
-import {
-  createTaskWithOutcome,
-  getTask,
-  setTaskFolderMapping,
-  updateTaskAirProgress,
-} from "@emby-task-center/task-domain/task-service";
-import {
-  classifyItemMediaType,
-  createLibraryService,
-  matchInventoryToMediaItem,
-  type LibraryRootConfig,
-} from "./service";
+import { classifyItemMediaType, createLibraryService, type LibraryRootConfig } from "./service";
 import type { ScannedMediaItem } from "./scan-types";
 
 describe("persistent library service", () => {
@@ -40,19 +30,34 @@ describe("persistent library service", () => {
     if (directory) rmSync(directory, { recursive: true, force: true });
   });
 
-  it("persists matched TV inventory and restores progress after service recreation", async () => {
+  it("persists matched TV inventory across service recreation and preserves historical tasks", async () => {
     ({ directory, handle } = createTestDatabase());
-    const task = createTaskWithOutcome(
-      handle.db,
-      {
-        mediaType: "tv",
+    const timestamp = "2026-08-11T00:00:00Z";
+    const media = handle.db
+      .insert(mediaItems)
+      .values({
         tmdbId: 70523,
-        taskType: "ingest",
+        mediaType: "tv",
         title: "Dark",
-      },
-      canonical(2017),
-    ).task;
-    updateTaskAirProgress(handle.db, task.id, 3, new Date("2026-08-11T00:00:00Z"));
+        releaseYear: 2017,
+        createdAt: timestamp,
+        updatedAt: timestamp,
+      })
+      .returning()
+      .get();
+    const task = handle.db
+      .insert(mediaTasks)
+      .values({
+        mediaItemId: media.id,
+        taskType: "ingest",
+        idempotencyKey: "history",
+        status: "completed",
+        storedProgress: 1,
+        createdAt: timestamp,
+        updatedAt: timestamp,
+      })
+      .returning()
+      .get();
     const roots = [{ id: "tv", name: "电视剧", mediaType: "tv" as const, path: "tv-root" }];
     const scan = async () => [episode("Dark (2017)/Season 01/Dark.S01E01-E02.strm", [1, 2])];
     const library = createLibraryService(roots, scan, handle.db);
@@ -66,28 +71,25 @@ describe("persistent library service", () => {
       recognitionStatus: "matched",
       identity: { episodeNumbers: [1, 2] },
     });
-    expect(getTask(handle.db, task.id)).toMatchObject({
-      storedProgress: 2,
-      libraryMatched: true,
-      missingEpisodes: [3],
-      lastCheckedAt: expect.any(String),
-    });
+    expect(handle.db.select().from(mediaTasks).where(eq(mediaTasks.id, task.id)).get()).toEqual(task);
     expect(createLibraryService(roots, async () => [], handle.db).getInventory("tv")?.items).toHaveLength(1);
     expect(handle.db.select().from(libraryScanRuns).all()).toHaveLength(1);
   });
 
-  it("marks movies as stored and refuses a title match when years conflict", async () => {
+  it("refuses a title match when movie release years conflict", async () => {
     ({ directory, handle } = createTestDatabase());
-    const task = createTaskWithOutcome(
-      handle.db,
-      {
-        mediaType: "movie",
+    const timestamp = "2026-08-11T00:00:00Z";
+    handle.db
+      .insert(mediaItems)
+      .values({
         tmdbId: 329865,
-        taskType: "ingest",
+        mediaType: "movie",
         title: "Arrival",
-      },
-      canonical(2016),
-    ).task;
+        releaseYear: 2016,
+        createdAt: timestamp,
+        updatedAt: timestamp,
+      })
+      .run();
     const roots = [{ id: "movies", name: "电影", mediaType: "movie" as const, path: "movies-root" }];
     const library = createLibraryService(roots, async () => [episode("Arrival (2017)/Arrival.strm", [])], handle.db);
 
@@ -97,7 +99,6 @@ describe("persistent library service", () => {
       recognitionStatus: "unresolved",
       mediaItemId: null,
     });
-    expect(getTask(handle.db, task.id)).toMatchObject({ storedProgress: 0, lastCheckedAt: expect.any(String) });
   });
 
   it("persists poster sidecar paths and resolves them safely within the root", async () => {
@@ -122,46 +123,7 @@ describe("persistent library service", () => {
     expect(item.posterPath).toBe("电影-经典-123/Arrival (2016)/poster.jpg");
   });
 
-  it("matches existing inventory immediately via a newly added alias", async () => {
-    ({ directory, handle } = createTestDatabase());
-    const roots = [{ id: "mix", name: "混合", mediaType: "mixed" as const, path: "mix-root" }];
-    const library = createLibraryService(
-      roots,
-      async () => [
-        {
-          relativePath: "更新-动漫-123/斗破苍弯年番/Season 01/斗破苍弯年番 S01E01.strm",
-          identity: episode("unused", [1]).identity,
-        },
-      ],
-      handle.db,
-    );
-    await library.scanRoot("mix");
-
-    const outcome = createTaskWithOutcome(
-      handle.db,
-      {
-        mediaType: "tv",
-        tmdbId: 999,
-        taskType: "ingest",
-        title: "斗破苍穹年番第五季",
-      },
-      canonical(2025),
-    ).task;
-    const before = handle.db.select().from(mediaItems).where(eq(mediaItems.tmdbId, 999)).get()!;
-    handle.db
-      .update(mediaItems)
-      .set({ aliases: ["斗破苍弯年番"] })
-      .where(eq(mediaItems.id, before.id))
-      .run();
-    const media = handle.db.select().from(mediaItems).where(eq(mediaItems.id, before.id)).get()!;
-
-    const matched = matchInventoryToMediaItem(handle.db, media);
-
-    expect(matched).toBe(1);
-    expect(getTask(handle.db, outcome.id)).toMatchObject({ storedProgress: 1, libraryMatched: true });
-  });
-
-  it("matches a movie task to TV sources through an explicit alias", async () => {
+  it("matches TV inventory to a movie through an explicit alias", async () => {
     ({ directory, handle } = createTestDatabase());
     const roots = [{ id: "mix", name: "混合", mediaType: "mixed" as const, path: "mix-root" }];
     const library = createLibraryService(
@@ -176,104 +138,55 @@ describe("persistent library service", () => {
     );
     await library.scanRoot("mix");
 
-    const outcome = createTaskWithOutcome(
-      handle.db,
-      {
-        mediaType: "movie",
-        tmdbId: 888,
-        taskType: "ingest",
-        title: "斗破苍穹年番 第五季",
-      },
-      canonical(2022),
-    ).task;
-    const before = handle.db.select().from(mediaItems).where(eq(mediaItems.tmdbId, 888)).get()!;
+    const timestamp = "2026-08-11T00:00:00Z";
     handle.db
-      .update(mediaItems)
-      .set({ aliases: ["斗破苍穹：年番"] })
-      .where(eq(mediaItems.id, before.id))
+      .insert(mediaItems)
+      .values({
+        tmdbId: 888,
+        mediaType: "movie",
+        title: "斗破苍穹年番 第五季",
+        releaseYear: 2022,
+        aliases: ["斗破苍穹：年番"],
+        createdAt: timestamp,
+        updatedAt: timestamp,
+      })
       .run();
-    const media = handle.db.select().from(mediaItems).where(eq(mediaItems.id, before.id)).get()!;
-
-    const matched = matchInventoryToMediaItem(handle.db, media);
-    expect(matched).toBe(1);
-    expect(getTask(handle.db, outcome.id)).toMatchObject({ storedProgress: 1, libraryMatched: true });
-
-    // 扫描路径同样保留该跨类型别名匹配
     await library.scanRoot("mix");
     expect(library.getInventory("mix")!.items[0]?.recognitionStatus).toBe("matched");
   });
 
-  it("calculates missing episodes across every matched file", async () => {
-    ({ directory, handle } = createTestDatabase());
-    createTaskWithOutcome(
-      handle.db,
-      {
-        mediaType: "tv",
-        tmdbId: 70523,
-        taskType: "ingest",
-        title: "Dark",
-      },
-      canonical(2017),
-    );
-    const roots = [{ id: "tv", name: "TV", mediaType: "tv" as const, path: "tv-root" }];
-    const library = createLibraryService(
-      roots,
-      async () => [
-        episode("Dark (2017)/Season 01/Dark.S01E01.strm", [1]),
-        episode("Dark (2017)/Season 01/Dark.S01E02.strm", [2]),
-        episode("Dark (2017)/Season 01/Dark.S01E03.strm", [3]),
-        {
-          ...episode("Dark (2017)/Season 02/Dark.S02E01.strm", [1]),
-          identity: {
-            ...episode("unused", [1]).identity,
-            physicalSeason: 2,
-            parsedSeason: 2,
-          },
-        },
-      ],
-      handle.db,
-    );
-
-    await library.scanRoot("tv");
-    const selected = library.getInventory("tv")!.items.find((item) => item.relativePath.includes("S01E01"))!;
-
-    expect(library.getMissingEpisodes("tv", selected.id, "seasonal", [1, 2, 3, 4, 5])).toEqual([4, 5]);
-  });
-
   it("matches movies and TV from a mixed root and uses classification folder names", async () => {
     ({ directory, handle } = createTestDatabase());
-    const movieTask = createTaskWithOutcome(
-      handle.db,
-      {
-        mediaType: "movie",
-        tmdbId: 329865,
-        taskType: "ingest",
-        title: "Arrival",
-      },
-      canonical(2016),
-    ).task;
-    const tvTask = createTaskWithOutcome(
-      handle.db,
-      {
-        mediaType: "tv",
-        tmdbId: 70523,
-        taskType: "ingest",
-        title: "Dark",
-      },
-      canonical(2017),
-    ).task;
-    const folderTvTask = createTaskWithOutcome(
-      handle.db,
-      {
-        mediaType: "tv",
-        tmdbId: 777,
-        taskType: "ingest",
-        title: "SomeShow",
-      },
-      canonical(2020),
-    ).task;
-    updateTaskAirProgress(handle.db, tvTask.id, 3, new Date("2026-08-11T00:00:00Z"));
-    updateTaskAirProgress(handle.db, folderTvTask.id, 1, new Date("2026-08-11T00:00:00Z"));
+    const timestamp = "2026-08-11T00:00:00Z";
+    handle.db
+      .insert(mediaItems)
+      .values([
+        {
+          tmdbId: 329865,
+          mediaType: "movie",
+          title: "Arrival",
+          releaseYear: 2016,
+          createdAt: timestamp,
+          updatedAt: timestamp,
+        },
+        {
+          tmdbId: 70523,
+          mediaType: "tv",
+          title: "Dark",
+          releaseYear: 2017,
+          createdAt: timestamp,
+          updatedAt: timestamp,
+        },
+        {
+          tmdbId: 777,
+          mediaType: "tv",
+          title: "SomeShow",
+          releaseYear: 2020,
+          createdAt: timestamp,
+          updatedAt: timestamp,
+        },
+      ])
+      .run();
     const roots = [{ id: "all", name: "混合目录", mediaType: "mixed" as const, path: "mixed-root" }];
     const library = createLibraryService(
       roots,
@@ -294,15 +207,8 @@ describe("persistent library service", () => {
     expect(items.find((item) => item.sourceTitle === "SomeShow")).toMatchObject({ recognitionStatus: "matched" });
     expect(items.find((item) => item.sourceTitle === "Arrival")?.identity.numberingMode).toBe("unresolved");
     expect(items.find((item) => item.sourceTitle === "SomeShow")?.identity.numberingMode).toBe("unresolved");
-    expect(getTask(handle.db, movieTask.id)).toMatchObject({ storedProgress: 1, libraryMatched: true });
-    expect(getTask(handle.db, tvTask.id)).toMatchObject({
-      storedProgress: 2,
-      libraryMatched: true,
-      missingEpisodes: [3],
-    });
-    // 文件夹名判定为剧集但文件名无集号：能匹配到任务，但无法计入具体已存集数。
-    expect(getTask(handle.db, folderTvTask.id)).toMatchObject({ storedProgress: 0, libraryMatched: true });
   });
+
   it("updates a persisted root when its path changes under the same name", async () => {
     ({ directory, handle } = createTestDatabase());
     const first = createLibraryService(
@@ -324,141 +230,6 @@ describe("persistent library service", () => {
     const roots = handle.db.select().from(mediaRoots).all();
     expect(roots).toHaveLength(1);
     expect(roots[0]).toMatchObject({ name: "STRM", containerPath: "new-path" });
-  });
-
-  it("mapped source mode only counts the mapped folder, ignoring auto-matched files", async () => {
-    ({ directory, handle } = createTestDatabase());
-    const task = createTaskWithOutcome(
-      handle.db,
-      {
-        mediaType: "tv",
-        tmdbId: 70523,
-        taskType: "ingest",
-        title: "Dark",
-      },
-      canonical(2017),
-    ).task;
-    const roots = [{ id: "tv", name: "电视剧", mediaType: "tv" as const, path: "tv-root" }];
-    const library = createLibraryService(
-      roots,
-      async () => [
-        episode("Dark (2017)/Season 01/Dark.S01E01-E02.strm", [1, 2]),
-        {
-          ...episode("Dark (2017)/Season 02/Dark.S02E01.strm", [1]),
-          identity: {
-            ...episode("unused", [1]).identity,
-            physicalSeason: 2,
-            parsedSeason: 2,
-          },
-        },
-      ],
-      handle.db,
-    );
-    await library.scanRoot("tv");
-    expect(getTask(handle.db, task.id)).toMatchObject({ storedProgress: 3, sourceMode: "auto" });
-
-    setTaskFolderMapping(handle.db, task.id, "tv", "Dark (2017)/Season 01", 2, "mapped");
-    expect(getTask(handle.db, task.id)).toMatchObject({ storedProgress: 2, sourceMode: "mapped" });
-
-    // 重新扫描后 refreshStoredProgress 按 mapped 分支只统计映射文件夹（Season 01 2 集），忽略 Season 02
-    await library.scanRoot("tv");
-    expect(getTask(handle.db, task.id)).toMatchObject({ storedProgress: 2, sourceMode: "mapped" });
-  });
-
-  it("does not zero mapped tasks when inventory matching runs without roots", async () => {
-    ({ directory, handle } = createTestDatabase());
-    const mapped = createTaskWithOutcome(
-      handle.db,
-      {
-        mediaType: "tv",
-        tmdbId: 70523,
-        taskType: "ingest",
-        title: "Dark",
-      },
-      canonical(2017),
-    ).task;
-    const roots = [{ id: "tv", name: "电视剧", mediaType: "tv" as const, path: "tv-root" }];
-    const library = createLibraryService(
-      roots,
-      async () => [
-        episode("Dark (2017)/Season 01/Dark.S01E01-E02.strm", [1, 2]),
-        {
-          ...episode("Dark (2017)/Season 02/Dark.S02E01.strm", [1]),
-          identity: {
-            ...episode("unused", [1]).identity,
-            physicalSeason: 2,
-            parsedSeason: 2,
-          },
-        },
-      ],
-      handle.db,
-    );
-    await library.scanRoot("tv");
-    setTaskFolderMapping(handle.db, mapped.id, "tv", "Dark (2017)/Season 01", 2, "mapped");
-    expect(getTask(handle.db, mapped.id)).toMatchObject({ storedProgress: 2, sourceMode: "mapped" });
-
-    // 另一个作品的一条未匹配库存行，触发 matchInventoryToMediaItem 内部的 refreshStoredProgress
-    createTaskWithOutcome(
-      handle.db,
-      {
-        mediaType: "tv",
-        tmdbId: 999999,
-        taskType: "ingest",
-        title: "Other",
-      },
-      canonical(2020),
-    );
-    const rootRow = handle.db.select().from(mediaRoots).where(eq(mediaRoots.containerPath, "tv-root")).get();
-    expect(rootRow).toBeDefined();
-    const timestamp = new Date().toISOString();
-    handle.db
-      .insert(libraryItems)
-      .values({
-        mediaRootId: rootRow!.id,
-        relativePath: "Other (2020)/Season 01/Other.S01E01.strm",
-        sourceTitle: "Other",
-        createdAt: timestamp,
-        updatedAt: timestamp,
-      })
-      .run();
-    const otherItem = handle.db.select().from(mediaItems).where(eq(mediaItems.tmdbId, 999999)).get();
-    expect(otherItem).toBeDefined();
-    // 不传 roots，模拟旧调用路径：mapped 任务不应被清零
-    matchInventoryToMediaItem(handle.db, otherItem!);
-    expect(getTask(handle.db, mapped.id)).toMatchObject({ storedProgress: 2, sourceMode: "mapped" });
-  });
-
-  it("counts only the tracked season's files for a season-scoped task", async () => {
-    ({ directory, handle } = createTestDatabase());
-    const task = createTaskWithOutcome(
-      handle.db,
-      {
-        mediaType: "tv",
-        tmdbId: 70523,
-        taskType: "ingest",
-        title: "Dark",
-        seasonNumber: 2,
-      },
-      canonical(2017),
-    ).task;
-    const roots = [{ id: "tv", name: "TV", mediaType: "tv" as const, path: "tv-root" }];
-    const seasonTwo = (path: string, episodeNumbers: number[]) => ({
-      ...episode(path, episodeNumbers),
-      identity: { ...episode(path, episodeNumbers).identity, physicalSeason: 2, parsedSeason: 2 },
-    });
-    const library = createLibraryService(
-      roots,
-      async () => [
-        episode("Dark (2017)/Season 01/Dark.S01E01.strm", [1]),
-        seasonTwo("Dark (2017)/Season 02/Dark.S02E01.strm", [1]),
-        seasonTwo("Dark (2017)/Season 02/Dark.S02E02.strm", [2]),
-      ],
-      handle.db,
-    );
-
-    await library.scanRoot("tv");
-
-    expect(getTask(handle.db, task.id)).toMatchObject({ storedProgress: 2, seasonNumber: 2 });
   });
 
   it("upserts by relative path (keeps ids) and removes deleted STRMs", async () => {
@@ -530,10 +301,6 @@ describe("persistent library service", () => {
 function createTestDatabase() {
   const directory = mkdtempSync(join(tmpdir(), "emby-library-"));
   return { directory, handle: createDatabase(join(directory, "library.sqlite")) };
-}
-
-function canonical(releaseYear: number) {
-  return { originalTitle: "", releaseYear, overview: "", posterUrl: null, backdropUrl: null, tmdbPayload: {} };
 }
 
 function episode(relativePath: string, episodeNumbers: number[]) {

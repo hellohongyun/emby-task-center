@@ -42,8 +42,6 @@ export interface PublicSettingEntry {
   group: string;
   label: string;
   help?: string;
-  /** 枚举/多选候选（后台配置页据此渲染开关）。 */
-  choices?: ReadonlyArray<{ value: string; label: string; help?: string }>;
   /** 多行长文本：配置页渲染成 textarea（邮件正文、会员端提示文案等）。 */
   multiline?: boolean;
   secret: boolean;
@@ -226,7 +224,6 @@ export function toPublicSettings(read: SettingsReadResult): PublicSettingEntry[]
       group: definition.group,
       label: definition.label,
       ...(definition.help ? { help: definition.help } : {}),
-      ...(definition.choices ? { choices: definition.choices } : {}),
       ...(definition.multiline ? { multiline: true } : {}),
       secret,
       hasValue,

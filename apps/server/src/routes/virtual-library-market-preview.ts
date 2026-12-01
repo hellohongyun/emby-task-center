@@ -1,6 +1,7 @@
 import type { Express, Request, Response } from "express";
 import type { AppDatabase } from "@emby-task-center/database/client";
 import { z } from "zod";
+import { tencentCategories } from "@emby-task-center/contracts/tencent-anime";
 import { createMarketPreview } from "../virtual-libraries/market-preview";
 import type { MarketActor } from "../virtual-libraries/market-service";
 import { marketAuthorAvatar } from "../virtual-libraries/market-author-avatar";
@@ -9,6 +10,7 @@ import { marketRouteError } from "./virtual-library-market";
 const paging = z.strictObject({
   startIndex: z.coerce.number().int().min(0).max(1_000_000).default(0),
   limit: z.coerce.number().int().min(1).max(100).default(40),
+  category: z.enum(tencentCategories).optional(),
 });
 export function marketAvatarUrl<T extends { authorAvatarUrl?: string | null }>(value: T, base: string): T {
   return { ...value, authorAvatarUrl: value.authorAvatarUrl?.replace("/api/virtual-library-market", base) ?? null };
@@ -38,6 +40,7 @@ export function registerMarketPreviewRoutes(
         String(req.params.id),
         parsed.data.startIndex,
         parsed.data.limit,
+        parsed.data.category,
       );
       res.set("Cache-Control", "private, no-store").json({ ...result, library: marketAvatarUrl(result.library, base) });
     } catch (error) {

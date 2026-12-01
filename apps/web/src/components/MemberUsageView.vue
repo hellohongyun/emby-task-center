@@ -13,6 +13,7 @@ import {
 import { computed, onMounted, ref } from "vue";
 
 import { useMemberUsage } from "../composables/useMemberUsage";
+import { useAccessMode } from "../composables/useAccessMode";
 import type { UsageMemberSummary } from "../types";
 
 /**
@@ -22,6 +23,7 @@ import type { UsageMemberSummary } from "../types";
  * 所以页头把"记录从哪来"写清楚，并提供「刷新记录」手动触发一次采样 —— 刚装好就能看到内容。
  */
 const props = defineProps<{ requireAuth: () => void }>();
+const { memberMode } = useAccessMode();
 
 const usage = useMemberUsage(props.requireAuth);
 const days = ref(7);
@@ -183,7 +185,7 @@ onMounted(async () => {
     <ul class="stats" aria-label="概览">
       <li>
         <b>{{ overview?.totals.activeMembers ?? 0 }}</b
-        ><span>活跃会员</span>
+        ><span>{{ memberMode ? "活跃会员" : "活跃用户" }}</span>
       </li>
       <li>
         <b>{{ overview?.totals.logins ?? 0 }}</b
@@ -231,16 +233,21 @@ onMounted(async () => {
     <!-- 会员使用表 -->
     <section class="panel">
       <div class="panel-head">
-        <h3><SvgIcon type="mdi" :path="mdiChartTimelineVariant" :size="16" />会员使用情况</h3>
-        <span class="panel-hint">{{ members.length }} 个账号 · 无记录的会员也列出来（显示 0）</span>
+        <h3>
+          <SvgIcon type="mdi" :path="mdiChartTimelineVariant" :size="16" />
+          {{ memberMode ? "会员使用情况" : "用户使用情况" }}
+        </h3>
+        <span class="panel-hint">
+          {{ members.length }} 个账号 · {{ memberMode ? "无记录的会员" : "无记录的用户" }}也列出来（显示 0）
+        </span>
       </div>
       <div v-if="usage.loading.value" class="empty">正在读取…</div>
-      <div v-else-if="!members.length" class="empty">还没有会员账号。</div>
+      <div v-else-if="!members.length" class="empty">{{ memberMode ? "还没有会员账号。" : "暂无用户账号。" }}</div>
       <div v-else class="table-wrap">
         <table class="usage-table">
           <thead>
             <tr>
-              <th>会员 / 账号</th>
+              <th>{{ memberMode ? "会员 / 账号" : "用户 / 账号" }}</th>
               <th>最近登录</th>
               <th>登录</th>
               <th>播放</th>
@@ -255,7 +262,9 @@ onMounted(async () => {
             <tr v-for="member in members" :key="member.key">
               <td>
                 <b class="email">{{ member.email ?? member.userName ?? member.key }}</b>
-                <small v-if="!member.email" class="email-note">未绑定会员（仅 Emby 账号）</small>
+                <small v-if="!member.email" class="email-note">
+                  {{ memberMode ? "未绑定会员（仅 Emby 账号）" : "仅 Emby 账号" }}
+                </small>
               </td>
               <td class="dim">{{ momentText(member.lastLoginAt) }}</td>
               <td>
@@ -301,7 +310,9 @@ onMounted(async () => {
       <div class="panel-head">
         <h3>
           <SvgIcon type="mdi" :path="mdiTelevisionPlay" :size="16" />{{
-            usage.detail.value?.member.email ?? usage.detail.value?.member.userName ?? "会员详情"
+            usage.detail.value?.member.email ??
+            usage.detail.value?.member.userName ??
+            (memberMode ? "会员详情" : "用户详情")
           }}
         </h3>
         <button type="button" class="link" @click="usage.closeDetail()">关闭</button>

@@ -1,9 +1,11 @@
-import { and, asc, eq, isNotNull } from "drizzle-orm";
+import { and, asc, eq, isNotNull, or } from "drizzle-orm";
 import type { AppDatabase } from "@emby-task-center/database/client";
 import { submissionUsers } from "@emby-task-center/database/schema";
 import type { EmbyClient } from "../integrations/emby-client";
 import { workflowLog, type WorkflowLogger } from "../logging/workflow-log";
+import { readAccountMode } from "./account-mode";
 import { syncMemberQqAvatar, type AvatarRefreshOutcome } from "./member-qq-avatar";
+import { hasManagedQqAvatar, qqAvatarCandidateFields, qqAvatarRetryDeferred } from "./qq-avatar-retry";
 
 const oneHour = 60 * 60_000;
 
@@ -20,19 +22,50 @@ export function startQqAvatarRefresh(options: {
 
   async function sweep() {
     if (!emby.configured || options.enabled?.() === false) return;
+    const state = readAccountMode(database);
+    const connection = emby.mediaStreamsCacheIdentity;
+    const userMode = state.mode === "user";
+    function canRun(memberId?: number): boolean {
+      if (controller.signal.aborted || options.enabled?.() === false || connection !== emby.mediaStreamsCacheIdentity)
+        return false;
+      const current = readAccountMode(database);
+      if (current.mode !== state.mode || current.revision !== state.revision) return false;
+      return (
+        !userMode ||
+        (current.embySyncReady &&
+          current.embySyncServerId === state.embySyncServerId &&
+          (memberId === undefined || !current.embySyncReviewIds.includes(memberId)))
+      );
+    }
+
+    if (userMode) {
+      if (!state.embySyncReady || !state.embySyncServerId) return;
+      const info = await emby.systemInfo().catch(() => null);
+      if (info?.id !== state.embySyncServerId || !canRun()) return;
+    }
     const members = database
-      .select({ id: submissionUsers.id })
+      .select(qqAvatarCandidateFields)
       .from(submissionUsers)
       .where(
         and(
-          eq(submissionUsers.enabled, true),
+          userMode ? undefined : eq(submissionUsers.enabled, true),
           isNotNull(submissionUsers.qqNumber),
-          isNotNull(submissionUsers.qqAvatarSyncedTag),
-          eq(submissionUsers.qqAvatarSyncedEmbyUserId, submissionUsers.embyUserId),
+          isNotNull(submissionUsers.embyUserId),
+          or(
+            eq(submissionUsers.qqAvatarSyncStatus, "unavailable"),
+            and(
+              isNotNull(submissionUsers.qqAvatarSyncedTag),
+              eq(submissionUsers.qqAvatarSyncedEmbyUserId, submissionUsers.embyUserId),
+            ),
+          ),
         ),
       )
       .orderBy(asc(submissionUsers.id))
-      .all();
+      .all()
+      .filter(
+        (member) =>
+          (!userMode || !state.embySyncReviewIds.includes(member.id)) && !qqAvatarRetryDeferred(database, member),
+      );
     if (!members.length) return;
 
     const log = workflowLog(logger, "qq-avatar");
@@ -49,12 +82,16 @@ export function startQqAvatarRefresh(options: {
       total: members.length,
     });
     let checked = 0;
-    for (const { id } of members) {
-      if (controller.signal.aborted || options.enabled?.() === false) break;
+    for (const member of members) {
+      const { id } = member;
+      if (!canRun()) break;
       try {
+        const managed = hasManagedQqAvatar(member);
         const outcome = await syncMemberQqAvatar(database, emby, id, {
-          managedOnly: true,
+          managedOnly: managed,
+          missingOnly: !managed,
           signal: controller.signal,
+          canRun: () => canRun(id),
           log,
         });
         totals[outcome]++;
@@ -67,7 +104,7 @@ export function startQqAvatarRefresh(options: {
         log.write("info", "avatar_refresh_progress", `已检查 ${checked} / ${members.length} 位会员`, { checked });
       }
     }
-    const stopped = controller.signal.aborted || options.enabled?.() === false;
+    const stopped = !canRun();
     log.write(
       totals.failed ? "warn" : "info",
       stopped ? "avatar_refresh_stopped" : "avatar_refresh_finished",

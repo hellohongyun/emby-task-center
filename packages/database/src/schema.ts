@@ -1,3 +1,19 @@
+import {
+  tencentAnimeSettings,
+  tencentAnimeWorks,
+  tencentAnimeBoards,
+  tencentAnimeSync,
+  tencentAnimeIdentityCache,
+  tencentAnimeMatchRevision,
+} from "./tencent-anime-schema";
+export {
+  tencentAnimeSettings,
+  tencentAnimeWorks,
+  tencentAnimeBoards,
+  tencentAnimeSync,
+  tencentAnimeIdentityCache,
+  tencentAnimeMatchRevision,
+} from "./tencent-anime-schema";
 import { mediaRequests } from "./media-requests-schema";
 import { renewalEmailOutbox } from "./renewal-outbox-schema";
 import { share115Submissions, share115TransferJobs } from "./share-115-schema";
@@ -24,6 +40,8 @@ import { virtualLibrarySubscriptions, virtualLibraryUserOrders } from "./virtual
 export { virtualLibrarySubscriptions, virtualLibraryUserOrders } from "./virtual-library-market-schema";
 import { upstreamVirtualLibraries, upstreamVirtualLibrarySubscriptions } from "./upstream-library-market-schema";
 export { upstreamVirtualLibraries, upstreamVirtualLibrarySubscriptions } from "./upstream-library-market-schema";
+import { tencentSystemLibraryEntries, tencentSystemLibraryStates } from "./tencent-system-library-schema";
+export { tencentSystemLibraryEntries, tencentSystemLibraryStates } from "./tencent-system-library-schema";
 
 const mediaTypes = ["movie", "tv"] as const;
 const rootMediaTypes = ["movie", "tv", "mixed"] as const;
@@ -94,6 +112,7 @@ export const mediaItems = sqliteTable(
   ],
 );
 
+/** 历史媒体任务，供旧数据库兼容和媒体条目外键保护。 */
 export const mediaTasks = sqliteTable(
   "media_tasks",
   {
@@ -106,7 +125,7 @@ export const mediaTasks = sqliteTable(
     /** 完结入库内容类型：series=剧集完结 / variety=综艺完结（仅 TV + ingest 有值）。 */
     contentKind: text("content_kind", { enum: ["series", "variety"] }),
     airProgress: integer("air_progress"),
-    /** 已播出、仍在宽限期内（默认=今日更新）的集数：不计缺集，看板标「今日更新」。见 task_seasons.air_pending_progress。 */
+    /** 历史记录中仍处于入库宽限期的已播集数。 */
     airPendingProgress: integer("air_pending_progress"),
     storedProgress: integer("stored_progress"),
     sourceMode: text("source_mode", { enum: ["auto", "mapped"] })
@@ -125,7 +144,7 @@ export const mediaTasks = sqliteTable(
     lastCheckedAt: text("last_checked_at"),
     version: integer("version").notNull().default(1),
     idempotencyKey: text("idempotency_key").notNull().unique(),
-    /** 任务完成时刻（仅 completed 状态有值；用于已入库电影 24 小时自动清理倒计时）。 */
+    /** 历史任务的完成时刻。 */
     completedAt: text("completed_at"),
     /** 内容回收：最近一次被播放的时刻（从 Emby 会话读取）。 */
     lastPlayedAt: text("last_played_at"),
@@ -241,6 +260,8 @@ export const libraryItems = sqliteTable(
      * 用路径认条目会导致"同一部作品被当成新条目 + 旧行被删"。
      */
     embyItemId: text("emby_item_id"),
+    /** Original Series ID shared by episode rows, including series without artwork. */
+    embySeriesId: text("emby_series_id"),
     sourceTitle: text("source_title").notNull().default(""),
     sourceYear: integer("source_year"),
     posterPath: text("poster_path"),
@@ -273,6 +294,8 @@ export const libraryItems = sqliteTable(
   },
   (table) => [
     uniqueIndex("library_items_path_idx").on(table.mediaRootId, table.relativePath),
+    index("library_items_root_series").on(table.mediaRootId, table.embySeriesId),
+    index("library_items_root_poster").on(table.mediaRootId, table.posterPath),
     index("library_items_media_item_idx").on(table.mediaItemId),
   ],
 );
@@ -300,123 +323,6 @@ export const libraryEpisodes = sqliteTable(
     ),
   ],
 );
-
-/** 缺集快照里的一集（集名/上映日来自 TMDB；是否已入库由逐集比对算出）。 */
-export interface MissingEpisodeEntry {
-  episodeNumber: number;
-  name: string | null;
-  airDate: string | null;
-}
-
-/** 缺集快照里的一季：缺了哪几集、该季已播/已存多少。 */
-export interface MissingEpisodeSeasonSnapshot {
-  seasonNumber: number;
-  aired: number;
-  stored: number;
-  episodes: MissingEpisodeEntry[];
-}
-
-/**
- * 已播出、但仍在"等待入库"宽限期内、**暂不计缺集**的季（默认=今日更新的那一集）。
- *
- * 为什么要单独一档：TMDB 的 air_date 只有日期没有时刻，当天 18 点更新的集从 00:00 起就算"已播"，
- * 而片源要到晚上才入库；按旧口径白天就会报缺集（实测 8 点看到"缺集"是误报）。
- * 这些集推到宽限期结束（默认次日 0 点）仍没入库，就会自动落进 missing。
- */
-export interface MissingEpisodePendingSeason {
-  seasonNumber: number;
-  /** 该季在宽限期内、暂不计缺集的集（含集名与播出日，页面直接展示）。 */
-  episodes: MissingEpisodeEntry[];
-}
-
-/** 季号对不上、未纳入缺集比对的季（与任务看板同一口径）。 */
-export interface MissingEpisodeUnmatchedSeason {
-  seasonNumber: number;
-  airedEpisodes: number;
-}
-
-/**
- * 编号体系疑似不一致、未判定缺集的季。
- *
- * 典型：TVDB/Emby 把半集合并成一条（库内每季 20 集），TMDB 按分段列两倍（41 集），
- * 直接相减会把后一半全算成缺集。这种季只提示、不报缺集，由用户人工判断。
- */
-export interface MissingEpisodeSuspectSeason {
-  seasonNumber: number;
-  aired: number;
-  stored: number;
-}
-
-/** TMDB 季/集缓存项（缺集比对与集名展示共用；跨重启复用，避免每次重扫都打 TMDB）。 */
-export interface TmdbSeasonEpisodesCache {
-  seasonNumber: number;
-  episodes: MissingEpisodeEntry[];
-  /** 单季最后成功时间；旧缓存缺此字段时回落整剧 fetchedAt。 */
-  fetchedAt?: string | null;
-  refreshFailedAt?: string;
-  retryAt?: string;
-  refreshError?: "tmdb_unavailable" | "tmdb_season_unavailable";
-  /** 这一季从未拿到可用分集，空数组不得解释为已齐。 */
-  unavailable?: boolean;
-}
-
-/** Emby 季条目引用：缺集总览「在 Emby 查看」按季跳转需要（季号 → Emby 季 Id）。 */
-export interface EmbySeasonRef {
-  seasonNumber: number;
-  id: string;
-}
-
-/**
- * 全库缺集快照（缺集总览）：每部已入库剧集一行，由后台扫描器定时更新。
- *
- * - `tmdbSeasons` 缓存 TMDB 的季/集列表（含集名与上映日）：只要它没到刷新期，每小时重算缺集
- *   只用本地数据，不必再打 TMDB；
- * - `missing` 是按"当前库内已存集号"算出的缺集明细，页面直接读它。
- */
-export const missingEpisodeSnapshots = sqliteTable("missing_episode_snapshots", {
-  mediaItemId: integer("media_item_id")
-    .primaryKey()
-    .references(() => mediaItems.id),
-  tmdbId: integer("tmdb_id"),
-  title: text("title").notNull(),
-  /** 这部剧在 Emby 的剧集条目 Id（跳转用；同名多个条目时取第一个）。 */
-  embySeriesId: text("emby_series_id"),
-  /** Emby 条目实际登记的 TMDB Id：与本地记录的 TMDB id 不一致时（emby_tmdb_mismatch）展示用。 */
-  embyTmdbId: integer("emby_tmdb_id"),
-  /** 季号 → Emby 季条目 Id（缺集总览「在 Emby 查看」按季跳转用）。 */
-  embySeasons: text("emby_seasons_json", { mode: "json" })
-    .$type<EmbySeasonRef[]>()
-    .notNull()
-    .default(sql`'[]'`),
-  tmdbSeasons: text("tmdb_seasons_json", { mode: "json" })
-    .$type<TmdbSeasonEpisodesCache[]>()
-    .notNull()
-    .default(sql`'[]'`),
-  fetchedAt: text("fetched_at"),
-  missing: text("missing_json", { mode: "json" })
-    .$type<MissingEpisodeSeasonSnapshot[]>()
-    .notNull()
-    .default(sql`'[]'`),
-  unmatchedSeasons: text("unmatched_seasons_json", { mode: "json" })
-    .$type<MissingEpisodeUnmatchedSeason[]>()
-    .notNull()
-    .default(sql`'[]'`),
-  /** 编号体系疑似不一致、未判定缺集的季（例如 TVDB 半集合并 vs TMDB 分段）。 */
-  suspectSeasons: text("suspect_seasons_json", { mode: "json" })
-    .$type<MissingEpisodeSuspectSeason[]>()
-    .notNull()
-    .default(sql`'[]'`),
-  /** 已播出、仍在宽限期内（默认=今日更新）还没入库的集：暂不计缺集，页面单独标「今日更新」。 */
-  pendingSeasons: text("pending_seasons_json", { mode: "json" })
-    .$type<MissingEpisodePendingSeason[]>()
-    .notNull()
-    .default(sql`'[]'`),
-  airedCount: integer("aired_count").notNull().default(0),
-  storedCount: integer("stored_count").notNull().default(0),
-  missingCount: integer("missing_count").notNull().default(0),
-  error: text("error"),
-  scannedAt: text("scanned_at").notNull(),
-});
 
 export const libraryScanRuns = sqliteTable("library_scan_runs", {
   id: integer("id").primaryKey({ autoIncrement: true }),
@@ -598,36 +504,11 @@ export const movieSubmissions = sqliteTable(
     updatedAt: text("updated_at").notNull(),
     /** 入库完成邮件已发送时间（去重，每个投稿只提醒一次）。 */
     inLibraryNotifiedAt: text("in_library_notified_at"),
-    // ── PanSou 投稿→自动入库：所选资源与入库状态（链接/口令仅服务端保存）──────────
-    selectedUrl: text("selected_url"),
-    selectedPassword: text("selected_password"),
-    selectedPlatform: text("selected_platform"),
-    selectedNote: text("selected_note"),
-    selectedSource: text("selected_source"),
-    selectedDisplayType: text("selected_display_type"),
-    resourceId: text("resource_id"),
-    /** 入库状态：pending→submitting→ingesting→processing→success/failed。 */
-    ingestStatus: text("ingest_status"),
-    ingestError: text("ingest_error"),
-    /** 入库完成（Emby 已确认）后是否已发过完成邮件（一次性，避免重复）。 */
-    ingestNotified: integer("ingest_notified", { mode: "boolean" }).notNull().default(false),
-    /** 入库状态机阶段：submitted→saving→organizing→waiting_emby→success/failed。 */
-    ingestStage: text("ingest_stage"),
-    /** 阶段进入时间（ISO）。 */
-    ingestStageAt: text("ingest_stage_at"),
   },
   (table) => [
     check("movie_submissions_status_check", sql`${table.status} IN ('pending', 'converted', 'rejected', 'duplicate')`),
   ],
 );
-
-/** PanSou 网盘/磁力启用开关（管理后台可调；未启用平台不显示、不参与回退）。 */
-export const pansouPlatformSettings = sqliteTable("pansou_platform_settings", {
-  platform: text("platform").primaryKey(),
-  enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
-  sort: integer("sort").notNull().default(0),
-  updatedAt: text("updated_at").notNull(),
-});
 
 /** 热点榜单来源配置（每 source 一行）：是否启用、缓存时长（分钟）、后台刷新间隔（分钟）。 */
 export const trendingSourceConfigs = sqliteTable("trending_source_configs", {
@@ -719,7 +600,7 @@ export const userNotifications = sqliteTable(
   (table) => [index("user_notifications_email_idx").on(table.email, table.id)],
 );
 
-/** 任务分季跟踪：一个任务可登记多季（完结入库任务按季看缺集）。 */
+/** 历史任务的分季进度。 */
 export const taskSeasons = sqliteTable(
   "task_seasons",
   {
@@ -730,12 +611,7 @@ export const taskSeasons = sqliteTable(
       .notNull()
       .default("tracking"),
     airProgress: integer("air_progress"),
-    /**
-     * 已播出、但仍在"等待入库"宽限期内（默认口径 = 当天播出、次日 0 点前）的集数。
-     *
-     * 这些集**不算缺集**（当天 18 点更新、20 点才入库，白天看到"缺集"是误报），看板标「今日更新」。
-     * 宽限期见设置项 `library.missingGraceHours`，判定见 apps/server/src/tmdb/client.ts 的 isEpisodeAiredEnough。
-     */
+    /** 历史记录中仍处于入库宽限期的已播集数。 */
     airPendingProgress: integer("air_pending_progress"),
     storedProgress: integer("stored_progress"),
     lastCheckAt: text("last_check_at"),
@@ -963,6 +839,14 @@ export const memberUsageSegments = sqliteTable(
 );
 
 export const schema = {
+  tencentAnimeSync,
+  tencentAnimeIdentityCache,
+  tencentAnimeMatchRevision,
+  tencentAnimeSettings,
+  tencentAnimeWorks,
+  tencentAnimeBoards,
+  tencentSystemLibraryStates,
+  tencentSystemLibraryEntries,
   driveExpirySettings,
   memberExpiryCleanupJobs,
   memberExpiryCleanupPolicy,

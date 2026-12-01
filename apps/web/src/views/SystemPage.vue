@@ -11,7 +11,6 @@ onBeforeUnmount(() => services.system.cancel());
 <template>
   <SystemView
     :status="services.system.status.value"
-    :activity="services.system.activity.value"
     :loading="services.system.loading.value"
     :error="services.system.error.value"
     @refresh="services.system.load"

@@ -3,6 +3,7 @@ import { computed, onMounted, onBeforeUnmount, ref, watch } from "vue";
 import type { MarketLibrary, MarketDefaults } from "@emby-task-center/contracts/virtual-library-market";
 import { virtualLibraryRequests } from "../../composables/virtual-library-requests";
 import VirtualLibraryCover from "./VirtualLibraryCover.vue";
+import { marketSourceLabel } from "./virtual-library-types";
 const props = defineProps<{ requireAuth: () => void }>();
 const emit = defineEmits<{ "dirty-change": [value: boolean] }>();
 const { run, error } = virtualLibraryRequests(props.requireAuth, "/api/virtual-library-market");
@@ -117,7 +118,7 @@ onMounted(load);
         />
         <span
           ><strong>{{ library.name }}</strong
-          ><small>{{ library.source === "tgtodrive" ? "系统自带" : `由${library.authorName}维护` }}</small></span
+          ><small>{{ marketSourceLabel(library.source) ?? `由${library.authorName}维护` }}</small></span
         >
         <span class="vm-status" :class="selected.includes(library.id) ? 'good' : 'muted'">{{
           selected.includes(library.id) ? "默认启用" : "默认不启用"

@@ -1,5 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/vue";
 import { describe, expect, it, vi } from "vitest";
+import { defineComponent, h } from "vue";
+import { provideAccessMode } from "../composables/useAccessMode";
 import MembersView from "./MembersView.vue";
 
 function json(status: number, body: unknown) {
@@ -7,6 +9,83 @@ function json(status: number, body: unknown) {
 }
 
 describe("MembersView", () => {
+  it("previews and imports a QQ-named Emby administrator profile separately from portal access", async () => {
+    const qqNumber = "123456789";
+    const email = "123456789@qq.com";
+    const embyUserId = "emby-1";
+    const avatarUrl = "https://q1.qlogo.cn/g?b=qq&nk=123456789&s=100";
+    let imported = false;
+    const fetchMock = vi.fn<typeof fetch>(async (input) => {
+      switch (String(input)) {
+        case "/api/access-mode":
+          return json(200, { mode: "user", embySyncReady: false });
+        case "/api/access-mode/emby-preview":
+          return json(200, { eligible: [{ email, embyUserId }], excluded: [], previewToken: "preview-1" });
+        case "/api/submission-users/sync-emby":
+          imported = true;
+          return json(200, { linked: [{ email }], adopted: [], skipped: [] });
+        case "/api/submission-users":
+          return json(200, {
+            users: imported
+              ? [
+                  {
+                    id: 1,
+                    email,
+                    embyUserId,
+                    portalEnabled: false,
+                    portalAccessReason: "withheld",
+                    profile: { qqNumber, avatarUrl },
+                  },
+                ]
+              : [],
+          });
+        case "/api/emby/users":
+          return json(200, {
+            users: [{ id: embyUserId, name: qqNumber, isAdmin: true, playbackEnabled: true, activeSessions: 0 }],
+          });
+        case "/api/emby/sessions":
+          return json(200, { sessions: [] });
+        default:
+          return json(404, {});
+      }
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const requireAuth = vi.fn();
+    const view = render(
+      defineComponent({
+        setup() {
+          const access = provideAccessMode(requireAuth);
+          void access.load();
+          return () => h(MembersView, { requireAuth });
+        },
+      }),
+    );
+    try {
+      expect(await screen.findByRole("heading", { name: "用户" })).toBeInTheDocument();
+      expect(await screen.findByText("等待管理员确认同步来源和名单")).toBeInTheDocument();
+      expect(screen.queryByText("Emby 管理员账号，不参与自动绑定")).not.toBeInTheDocument();
+      expect(screen.queryByRole("columnheader", { name: "实际到期" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "过期自动删除" })).not.toBeInTheDocument();
+      await fireEvent.click(screen.getByRole("button", { name: "同步 Emby 账号" }));
+      expect(await screen.findByRole("heading", { name: "预览 Emby 用户同步" })).toBeInTheDocument();
+      expect(fetchMock).not.toHaveBeenCalledWith("/api/submission-users/sync-emby", expect.anything());
+      await fireEvent.click(screen.getByRole("button", { name: "确认导入" }));
+      expect(await screen.findByText("同步完成，共新绑定 1 个。")).toBeInTheDocument();
+      const row = within(await screen.findByRole("row", { name: /123456789@qq\.com/ }));
+      expect(row.getByText("QQ 123456789")).toBeInTheDocument();
+      expect(row.getByText("未授权")).toBeInTheDocument();
+      expect(row.getByRole("button", { name: "允许门户访问" })).toBeInTheDocument();
+      expect(row.getByText("QQ 123456789").parentElement?.querySelector("img")).toHaveAttribute("src", avatarUrl);
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/submission-users/sync-emby",
+        expect.objectContaining({ method: "POST", body: JSON.stringify({ previewToken: "preview-1" }) }),
+      );
+    } finally {
+      view.unmount();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("searches member profiles and replaces an existing Emby avatar only by explicit action", async () => {
     const profile = {
       qqNumber: "00123456",

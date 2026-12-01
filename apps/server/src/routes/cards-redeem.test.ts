@@ -41,8 +41,6 @@ describe("卡密兑换的两条关键语义", () => {
         lastAirDate: null,
         nextAirDate: null,
       }),
-      airedEpisodeCount: async () => 1,
-      seasonEpisodes: async () => [],
     };
     const app = createApp({
       database: database.db,

@@ -20,6 +20,8 @@ export default tseslint.config(
       "deploy/**",
       "release/**",
       "coverage/**",
+      "test-results/**",
+      "playwright-report/**",
       "packages/database/drizzle/**",
       ".dsh-tmp/**",
       ".dsh-shots/**",

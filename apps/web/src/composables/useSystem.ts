@@ -7,21 +7,8 @@ export interface SystemStatus {
   serverTime: string;
   serverTimezone?: string;
 }
-export interface ActivityItem {
-  id: number;
-  taskId: number;
-  title: string;
-  phase: string;
-  workerId: string | null;
-  startedAt: string;
-  finishedAt: string | null;
-  summary: string | null;
-  error: string | null;
-}
-
 export function useSystem(requireAuth: () => void, fetchImpl: typeof fetch = fetch) {
   const status = ref<SystemStatus | null>(null);
-  const activity = ref<ActivityItem[]>([]);
   const loading = ref(false);
   const error = ref("");
   let controller: AbortController | undefined;
@@ -36,19 +23,6 @@ export function useSystem(requireAuth: () => void, fetchImpl: typeof fetch = fet
       stopped = true;
       cancel();
     });
-  async function get<T>(url: string, current: AbortController): Promise<T> {
-    const { response, body } = await fetchJsonWithTimeout<T>(fetchImpl, url, {
-      credentials: "include",
-      signal: current.signal,
-    });
-    if (stopped || controller !== current) throw new DOMException("Request aborted", "AbortError");
-    if (response.status === 401) {
-      requireAuth();
-      throw new Error("unauthorized");
-    }
-    if (!response.ok) throw new Error("failed");
-    return body as T;
-  }
   async function load() {
     if (stopped) return;
     cancel();
@@ -57,15 +31,19 @@ export function useSystem(requireAuth: () => void, fetchImpl: typeof fetch = fet
     loading.value = true;
     error.value = "";
     try {
-      const [statusBody, activityBody] = await Promise.all([
-        get<SystemStatus>("/api/system/status", current),
-        get<{ activity: ActivityItem[] }>("/api/activity", current),
-      ]);
+      const { response, body } = await fetchJsonWithTimeout<SystemStatus>(fetchImpl, "/api/system/status", {
+        credentials: "include",
+        signal: current.signal,
+      });
       if (!active()) return;
-      status.value = statusBody;
-      activity.value = activityBody.activity ?? [];
-    } catch (caught) {
-      if (active() && (caught as Error).message !== "unauthorized") error.value = "无法读取系统状态，请稍后重试。";
+      if (response.status === 401) {
+        requireAuth();
+        return;
+      }
+      if (!response.ok || !body) throw new Error("invalid system status");
+      status.value = body;
+    } catch {
+      if (active()) error.value = "无法读取系统状态，请稍后重试。";
     } finally {
       if (active()) {
         current.abort();
@@ -74,5 +52,5 @@ export function useSystem(requireAuth: () => void, fetchImpl: typeof fetch = fet
       }
     }
   }
-  return { status, activity, loading, error, load, cancel };
+  return { status, loading, error, load, cancel };
 }

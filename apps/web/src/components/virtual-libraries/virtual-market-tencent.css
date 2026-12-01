@@ -1,0 +1,200 @@
+/* 腾讯榜单系统库：市场卡片、详情分类筛选、作品列表与管理员面板的补充样式。
+   能复用的市场类（.vm-card/.vm-filters/.vm-status/.vm-summary/.vmd-*）不在这里重复定义；
+   播放结论沿用 .vm-status 的 good/warn/muted 语气。 */
+.vmt-card .vmt-badges,
+.vmt-detail-head .vmt-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.vmt-board {
+  color: var(--text-dim);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.vmt-sync-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  color: var(--text-dim);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.vmt-card .vmt-count {
+  margin: 0;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.6;
+}
+/* 详情与管理员面板共用的徽标行 */
+.vmt-details .vmt-badges,
+.vmt-admin .vmt-badges {
+  margin: 6px 0 8px;
+}
+/* 平铺分类筛选（复用 .vm-filters 的按钮外观，这里只补间距与固定顺序布局） */
+.vmt-catnav {
+  width: 100%;
+  padding: 2px 0 6px;
+}
+.vmt-catnav button {
+  gap: 6px;
+}
+.vmt-catnav button span {
+  font-size: 11px;
+  opacity: 0.75;
+}
+/* 详情概览：作品数与查看者可播放数量分开写 */
+.vmt-summary {
+  display: grid;
+  gap: 10px;
+  margin: 18px 0 14px;
+}
+.vmt-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  color: var(--text-dim);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.vmt-counts span:first-child {
+  color: var(--text);
+  font-weight: 650;
+}
+.vmt-viewer-hint {
+  padding: 10px 12px;
+  border: 1px solid #66502d;
+  border-radius: 8px;
+  background: #292519;
+  color: #f2c573;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.vmt-viewer-hint.muted {
+  border-color: var(--line);
+  background: var(--bg);
+  color: var(--text-dim);
+}
+.vmt-summary-error {
+  padding: 10px 12px;
+  border: 1px solid #794348;
+  border-radius: 8px;
+  background: #281b22;
+  color: #ffb7b7;
+  font-size: 12px;
+  line-height: 1.6;
+}
+/* 作品列表：宽屏两列，600px 以下单列 */
+.vmt-works {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 12px;
+}
+.vmt-work {
+  display: flex;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+}
+.vmt-work-poster {
+  width: 74px;
+  flex: 0 0 74px;
+  aspect-ratio: 2 / 3;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--surface);
+}
+.vmt-work-poster img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.vmt-work-placeholder {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 6px;
+  padding: 6px;
+  color: var(--text-dim);
+  font-size: 11px;
+  text-align: center;
+}
+.vmt-work-placeholder span:first-child {
+  font-size: 22px;
+  opacity: 0.6;
+}
+.vmt-work-body {
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  overflow-wrap: anywhere;
+}
+.vmt-work-body h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.5;
+}
+.vmt-work-rank {
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.vmt-work-meta-line,
+.vmt-work-missing,
+.vmt-work-pending {
+  color: var(--text-dim);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.vmt-work-meta-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.vmt-work-playback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+.vmt-work-playback .vm-status {
+  flex: 0 0 auto;
+}
+.vmt-work-reason {
+  color: var(--text-dim);
+  font-size: 12px;
+  line-height: 1.5;
+}
+@media (max-width: 600px) {
+  .vmt-works {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .vmt-work {
+    gap: 10px;
+    padding: 10px;
+  }
+  .vmt-work-poster {
+    width: 64px;
+    flex-basis: 64px;
+  }
+  .vmt-summary {
+    margin: 14px 0 10px;
+  }
+}

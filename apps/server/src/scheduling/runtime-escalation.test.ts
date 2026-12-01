@@ -38,8 +38,6 @@ describe("runtime escalation scheduling", () => {
     database = createDatabase(":memory:");
     const settings = readSettings(database.db, {}).values;
     settings["library.scanIntervalMinutes"] = 0;
-    settings["library.airProgressRefreshMinutes"] = 0;
-    settings["library.missingEpisodeScanIntervalMinutes"] = 0;
     const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), request: vi.fn() };
     runtime = startRuntime({
       database: database.db,
@@ -50,12 +48,7 @@ describe("runtime escalation scheduling", () => {
       emby: { configured: false } as RuntimeDeps["emby"],
       email: { retryPending: vi.fn(async () => undefined) } as unknown as RuntimeDeps["email"],
       trending: { stop: vi.fn() } as unknown as RuntimeDeps["trending"],
-      missingEpisodeScanner: {
-        run: vi.fn(async () => undefined),
-        status: () => ({ missingShows: 0, missingEpisodes: 0 }),
-      } as unknown as RuntimeDeps["missingEpisodeScanner"],
       embyEnabled: true,
-      movieTaskRetentionHours: 0,
     });
     return logger;
   }

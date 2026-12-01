@@ -44,7 +44,7 @@ test("admin reduces deferred time first, expires the account and sends durable a
     await page.goto("/login/submissions");
     await page.getByLabel("管理员账号").fill("admin");
     await page.getByLabel("管理员口令").fill("admin123");
-    await page.getByRole("button", { name: "进入任务中心" }).click();
+    await page.getByRole("button", { name: "进入管理后台" }).click();
     await expect(page.getByRole("button", { name: "刷新", exact: true })).toBeVisible();
 
     const api = context.request;

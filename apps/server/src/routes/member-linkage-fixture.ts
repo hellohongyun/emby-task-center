@@ -71,8 +71,6 @@ export async function memberLinkageFixture() {
       lastAirDate: null,
       nextAirDate: null,
     }),
-    airedEpisodeCount: async () => 0,
-    seasonEpisodes: async () => [],
   };
   const app = createApp({
     database: database.db,

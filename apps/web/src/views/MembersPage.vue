@@ -3,6 +3,7 @@ import { computed, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import { useAppServices } from "../state/app-services";
+import { useAccessMode } from "../composables/useAccessMode";
 import MembersView from "../components/MembersView.vue";
 import MemberUsageView from "../components/MemberUsageView.vue";
 
@@ -18,6 +19,7 @@ import MemberUsageView from "../components/MemberUsageView.vue";
  * 「系统设置」（见 ContentMailSettings.vue），所以这一段连同页面一起删掉。
  */
 const services = useAppServices();
+const { memberMode } = useAccessMode();
 const route = useRoute();
 const router = useRouter();
 
@@ -46,10 +48,12 @@ function select(next: TabKey) {
   <div class="members-page">
     <header class="page-head">
       <div class="page-title">
-        <h1>会员与运营</h1>
-        <p>管理会员有效期、Emby 账号与观看记录。</p>
+        <h1>{{ memberMode ? "会员与运营" : "用户与运营" }}</h1>
+        <p>
+          {{ memberMode ? "管理会员有效期、Emby 账号与观看记录。" : "同步 Emby 用户，管理门户访问与查看观看记录。" }}
+        </p>
       </div>
-      <nav class="tabs" aria-label="会员与运营分区">
+      <nav class="tabs" aria-label="账号与运营分区">
         <button
           v-for="item in TABS"
           :key="item.key"
@@ -58,7 +62,7 @@ function select(next: TabKey) {
           :class="{ active: activeTab === item.key }"
           @click="select(item.key)"
         >
-          {{ item.label }}
+          {{ item.key === "members" && !memberMode ? "用户" : item.label }}
         </button>
       </nav>
     </header>

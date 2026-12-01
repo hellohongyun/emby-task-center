@@ -5,6 +5,7 @@ import { safeError } from "../logging/safe-error";
 import { sweepMemberExpiryCleanup } from "../subscriptions/member-expiry-cleanup";
 import { sweepMemberInactivityCleanup } from "../subscriptions/member-inactivity-cleanup";
 import { createSingleRoundRunner } from "./single-round-runner";
+import { userMode } from "../subscriptions/account-mode";
 
 export const MEMBER_EXPIRY_CLEANUP_INTERVAL_MS = 5 * 60_000;
 
@@ -35,8 +36,9 @@ function startMemberCleanup(
   let stopped = false;
   const progress = { lastLinkedMemberId: 0 };
   const runner = createSingleRoundRunner(async () => {
+    if (userMode(database)) return;
     try {
-      const result = await sweep(database, emby, new Date(), () => !stopped, progress);
+      const result = await sweep(database, emby, new Date(), () => !stopped && !userMode(database), progress);
       if (!stopped && (result.deleted || result.pending || result.skipped)) {
         logger.info({
           event: `member_${kind}_cleanup_completed`,

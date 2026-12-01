@@ -1,3 +1,5 @@
+import { reconcileTencentAnime } from "./tencent-anime-reconcile";
+import { reconcileTencentSystemLibraries } from "./tencent-system-library-reconcile";
 import { reconcileMediaRequests } from "./media-requests-reconcile";
 import { reconcileRenewalOutbox } from "./renewal-outbox-reconcile";
 import { reconcileShare115 } from "./share-115-reconcile";
@@ -23,11 +25,14 @@ import { reconcileVirtualLibraries } from "./virtual-libraries-reconcile";
 import { reconcileVirtualLibraryMarket } from "./virtual-library-market-reconcile";
 import { reconcileUpstreamLibraryMarket } from "./upstream-library-market-reconcile";
 import { reconcileLogMetadata } from "./log-metadata-reconcile";
+import { preserveMissingEpisodeHistory } from "./missing-episode-history";
 
 export function applyPostMigrationReconciliation(database: AppDatabase): void {
+  reconcileTencentAnime(database);
   reconcileVirtualLibraries(database);
   reconcileVirtualLibraryMarket(database);
   reconcileUpstreamLibraryMarket(database);
+  reconcileTencentSystemLibraries(database);
   reconcileMediaRequests(database);
   reconcileShare115(database);
   reconcileRenewalOutbox(database);
@@ -55,6 +60,16 @@ export function applyPostMigrationReconciliation(database: AppDatabase): void {
   }
   // 媒体库改由 Emby 驱动：题材由 Emby 提供，需要有地方存（幂等补列）。
   const libraryCols = database.all<{ name: string }>(sql`PRAGMA table_info(library_items)`);
+  if (!libraryCols.some((column) => column.name === "emby_series_id")) {
+    database.run(sql`ALTER TABLE library_items ADD COLUMN emby_series_id TEXT`);
+  }
+  database.run(
+    sql`CREATE INDEX IF NOT EXISTS library_items_root_series ON library_items(media_root_id,emby_series_id)`,
+  );
+  // Partial historical migration sets can precede the poster column; add its index on the later full run.
+  if (libraryCols.some((column) => column.name === "poster_path")) {
+    database.run(sql`CREATE INDEX IF NOT EXISTS library_items_root_poster ON library_items(media_root_id,poster_path)`);
+  }
   if (!libraryCols.some((column) => column.name === "genres_json")) {
     database.run(sql`ALTER TABLE library_items ADD COLUMN genres_json TEXT NOT NULL DEFAULT '[]'`);
   }
@@ -188,72 +203,6 @@ export function applyPostMigrationReconciliation(database: AppDatabase): void {
     if (!submissionCols2.some((column) => column.name === "expected_quality")) {
       database.run(sql`ALTER TABLE movie_submissions ADD COLUMN expected_quality TEXT`);
     }
-    // PanSou 投稿→自动入库：所选资源与入库状态（链接/口令仅服务端保存）。
-    const pansouSubmissionCols = database.all<{ name: string }>(sql`PRAGMA table_info(movie_submissions)`);
-    if (!pansouSubmissionCols.some((column) => column.name === "selected_url")) {
-      database.run(sql`ALTER TABLE movie_submissions ADD COLUMN selected_url TEXT`);
-    }
-    if (!pansouSubmissionCols.some((column) => column.name === "selected_password")) {
-      database.run(sql`ALTER TABLE movie_submissions ADD COLUMN selected_password TEXT`);
-    }
-    if (!pansouSubmissionCols.some((column) => column.name === "selected_platform")) {
-      database.run(sql`ALTER TABLE movie_submissions ADD COLUMN selected_platform TEXT`);
-    }
-    if (!pansouSubmissionCols.some((column) => column.name === "selected_note")) {
-      database.run(sql`ALTER TABLE movie_submissions ADD COLUMN selected_note TEXT`);
-    }
-    if (!pansouSubmissionCols.some((column) => column.name === "selected_source")) {
-      database.run(sql`ALTER TABLE movie_submissions ADD COLUMN selected_source TEXT`);
-    }
-    if (!pansouSubmissionCols.some((column) => column.name === "selected_display_type")) {
-      database.run(sql`ALTER TABLE movie_submissions ADD COLUMN selected_display_type TEXT`);
-    }
-    if (!pansouSubmissionCols.some((column) => column.name === "resource_id")) {
-      database.run(sql`ALTER TABLE movie_submissions ADD COLUMN resource_id TEXT`);
-    }
-    if (!pansouSubmissionCols.some((column) => column.name === "ingest_status")) {
-      database.run(sql`ALTER TABLE movie_submissions ADD COLUMN ingest_status TEXT`);
-    }
-    if (!pansouSubmissionCols.some((column) => column.name === "ingest_error")) {
-      database.run(sql`ALTER TABLE movie_submissions ADD COLUMN ingest_error TEXT`);
-    }
-    if (!pansouSubmissionCols.some((column) => column.name === "ingest_notified")) {
-      database.run(sql`ALTER TABLE movie_submissions ADD COLUMN ingest_notified INTEGER NOT NULL DEFAULT 0`);
-    }
-    if (!pansouSubmissionCols.some((column) => column.name === "ingest_stage")) {
-      database.run(sql`ALTER TABLE movie_submissions ADD COLUMN ingest_stage TEXT`);
-    }
-    if (!pansouSubmissionCols.some((column) => column.name === "ingest_stage_at")) {
-      database.run(sql`ALTER TABLE movie_submissions ADD COLUMN ingest_stage_at TEXT`);
-    }
-  }
-
-  // PanSou 网盘/磁力启用开关（管理后台可调）。
-  database.run(sql`CREATE TABLE IF NOT EXISTS pansou_platform_settings (
-    platform TEXT PRIMARY KEY,
-    enabled INTEGER NOT NULL DEFAULT 1,
-    sort INTEGER NOT NULL DEFAULT 0,
-    updated_at TEXT NOT NULL
-  )`);
-  const pansouPlatformSeed = new Date().toISOString();
-  // 与 pansou-filter.ts 的 DEFAULT_ENABLED_PLATFORMS 保持一致：默认只开 115 + 磁力。
-  // 用 INSERT OR IGNORE：仅在表为空（全新库）时落默认行，绝不覆盖管理员已保存的开关。
-  const defaultPansouPlatforms: Array<[string, number, number]> = [
-    ["115", 1, 10], // 115 网盘（默认开）
-    ["magnet", 1, 20], // 磁力（默认开）
-    ["123", 0, 30], // 123 云盘（默认关）
-    ["other", 0, 40], // 光鸭云盘（默认关）
-    ["tianyi", 0, 50],
-    ["quark", 0, 60],
-    ["baidu", 0, 70],
-    ["xunlei", 0, 80],
-    ["uc", 0, 90],
-    ["aliyun", 0, 100],
-    ["mobile", 0, 110],
-  ];
-  for (const [platform, enabled, sort] of defaultPansouPlatforms) {
-    database.run(sql`INSERT OR IGNORE INTO pansou_platform_settings (platform, enabled, sort, updated_at)
-      VALUES (${platform}, ${enabled}, ${sort}, ${pansouPlatformSeed})`);
   }
 
   // 应用设置（P1 配置后台化）：env → 数据库的通用键值表。
@@ -300,40 +249,7 @@ export function applyPostMigrationReconciliation(database: AppDatabase): void {
     database.run(sql`ALTER TABLE library_items ADD COLUMN poster_cache_path TEXT`);
   }
 
-  // 全库缺集快照（缺集总览）：后台扫描器定时写入，页面只读。
-  // TMDB 季/集缓存也在同一行（tmdb_seasons_json）：缓存未过期时每小时重算不必再打 TMDB。
-  database.run(sql`CREATE TABLE IF NOT EXISTS missing_episode_snapshots (
-    media_item_id INTEGER PRIMARY KEY REFERENCES media_items(id),
-    tmdb_id INTEGER,
-    title TEXT NOT NULL,
-    tmdb_seasons_json TEXT NOT NULL DEFAULT '[]',
-    fetched_at TEXT,
-    missing_json TEXT NOT NULL DEFAULT '[]',
-    unmatched_seasons_json TEXT NOT NULL DEFAULT '[]',
-    aired_count INTEGER NOT NULL DEFAULT 0,
-    stored_count INTEGER NOT NULL DEFAULT 0,
-    missing_count INTEGER NOT NULL DEFAULT 0,
-    error TEXT,
-    scanned_at TEXT NOT NULL
-  )`);
-  // 后来补的列：编号体系疑似不一致、未判定缺集的季；以及 Emby 跳转用的季/剧条目 Id。
-  const snapshotCols = database.all<{ name: string }>(sql`PRAGMA table_info(missing_episode_snapshots)`);
-  if (!snapshotCols.some((column) => column.name === "suspect_seasons_json")) {
-    database.run(sql`ALTER TABLE missing_episode_snapshots ADD COLUMN suspect_seasons_json TEXT NOT NULL DEFAULT '[]'`);
-  }
-  if (!snapshotCols.some((column) => column.name === "emby_series_id")) {
-    database.run(sql`ALTER TABLE missing_episode_snapshots ADD COLUMN emby_series_id TEXT`);
-  }
-  if (!snapshotCols.some((column) => column.name === "emby_tmdb_id")) {
-    database.run(sql`ALTER TABLE missing_episode_snapshots ADD COLUMN emby_tmdb_id INTEGER`);
-  }
-  if (!snapshotCols.some((column) => column.name === "emby_seasons_json")) {
-    database.run(sql`ALTER TABLE missing_episode_snapshots ADD COLUMN emby_seasons_json TEXT NOT NULL DEFAULT '[]'`);
-  }
-  // 宽限期内（默认=今日更新）暂不计缺集的集：当天晚间才入库的集白天不该报缺集。
-  if (!snapshotCols.some((column) => column.name === "pending_seasons_json")) {
-    database.run(sql`ALTER TABLE missing_episode_snapshots ADD COLUMN pending_seasons_json TEXT NOT NULL DEFAULT '[]'`);
-  }
+  preserveMissingEpisodeHistory(database);
 
   database.run(sql`CREATE TABLE IF NOT EXISTS media_aliases (
     id INTEGER PRIMARY KEY,

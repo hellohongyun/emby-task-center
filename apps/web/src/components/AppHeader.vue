@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { SITE_BRAND_NAME } from "@emby-task-center/contracts/site-brand";
 import SvgIcon from "@jamescoyle/vue-icon";
-import { mdiMagnify, mdiMonitorDashboard } from "@mdi/js";
+import { mdiMonitorDashboard } from "@mdi/js";
 import AppVersion from "./AppVersion.vue";
 import type { AppView } from "../types";
 
-defineProps<{ query: string; view?: AppView }>();
-const emit = defineEmits<{ "update:query": [query: string]; publish: []; system: [] }>();
+withDefaults(defineProps<{ view?: AppView; memberMode?: boolean }>(), { memberMode: true });
+const emit = defineEmits<{ system: [] }>();
 const mobileTitles: Partial<Record<AppView, string>> = {
+  tencentVideo: "腾讯视频",
   virtualLibraries: "虚拟媒体库",
   mediaRequests: "求片与补集",
   share115: "115 转存",
@@ -15,7 +16,6 @@ const mobileTitles: Partial<Record<AppView, string>> = {
   libraryOrder: "媒体库顺序",
   cardKeys: "卡密",
   library: "媒体库",
-  missingEpisodes: "缺集总览",
   system: "系统状态",
   config: "系统设置",
   logs: "日志",
@@ -26,17 +26,10 @@ const mobileTitles: Partial<Record<AppView, string>> = {
   <header class="app-header">
     <div class="mobile-brand">
       <img class="brand-logo" src="/logo.svg" alt="" aria-hidden="true" />
-      <span>{{ (view && mobileTitles[view]) || SITE_BRAND_NAME }}</span>
+      <span>{{
+        view === "submissions" && !memberMode ? "用户与运营" : (view && mobileTitles[view]) || SITE_BRAND_NAME
+      }}</span>
     </div>
-    <label v-if="view === 'tasks'" class="global-search">
-      <span class="sr-only">搜索已有任务</span><SvgIcon type="mdi" :path="mdiMagnify" :size="22" />
-      <input
-        :value="query"
-        type="search"
-        placeholder="搜索已有电影或剧集任务"
-        @input="emit('update:query', ($event.target as HTMLInputElement).value)"
-      />
-    </label>
     <div class="actions">
       <AppVersion />
       <button class="logout" type="button" title="系统状态与共享会话" @click="emit('system')">
@@ -68,30 +61,6 @@ const mobileTitles: Partial<Record<AppView, string>> = {
   height: 26px;
   object-fit: contain;
 }
-.global-search {
-  width: 405px;
-  min-height: 44px;
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  padding: 0 14px;
-  border: 1px solid #162c43;
-  border-radius: 8px;
-  color: #8292a3;
-  background: #12243a;
-}
-.global-search:focus-within {
-  border-color: #5cb361;
-  box-shadow: 0 0 0 3px rgb(92 179 97 / 16%);
-}
-.global-search input {
-  width: 100%;
-  border: 0;
-  outline: 0;
-  color: #eef2f4;
-  background: transparent;
-  font-size: 14px;
-}
 .actions {
   display: flex;
   align-items: center;
@@ -107,12 +76,6 @@ button {
   border: 0;
   border-radius: 7px;
   cursor: pointer;
-}
-.publish {
-  padding: 0 18px;
-  color: white;
-  background: #5daf5d;
-  font-weight: 720;
 }
 .logout {
   padding: 0 13px;
@@ -135,13 +98,6 @@ button:focus-visible {
     display: flex;
     min-width: 0;
   }
-  .global-search {
-    order: 3;
-    width: 100%;
-  }
-  .publish {
-    padding: 0 12px;
-  }
   .logout span {
     display: none;
   }
@@ -158,45 +114,8 @@ button:focus-visible {
     flex: 1;
     font-size: 23px;
   }
-  .global-search {
-    order: initial;
-    width: 44px;
-    min-width: 44px;
-    padding: 0;
-    justify-content: center;
-    border-color: transparent;
-    background: transparent;
-  }
-  .global-search input {
-    position: absolute;
-    width: 1px;
-    opacity: 0;
-    pointer-events: none;
-  }
-  .global-search:focus-within {
-    position: absolute;
-    z-index: 45;
-    top: 70px;
-    right: 12px;
-    left: 12px;
-    width: auto;
-    padding: 0 14px;
-    justify-content: flex-start;
-    background: #102238;
-  }
-  .global-search:focus-within input {
-    position: static;
-    width: 100%;
-    opacity: 1;
-    pointer-events: auto;
-  }
   .actions {
     margin-left: 0;
-  }
-  .publish {
-    min-width: 72px;
-    min-height: 46px;
-    font-size: 12px;
   }
   .logout {
     width: 44px;
@@ -214,13 +133,6 @@ button:focus-visible {
   }
   .actions {
     gap: 6px;
-  }
-  .publish {
-    min-width: 68px;
-    padding: 0 8px;
-  }
-  .publish svg {
-    display: none;
   }
 }
 </style>

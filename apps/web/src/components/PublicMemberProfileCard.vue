@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { onMounted, ref } from "vue";
+import { useAccessMode } from "../composables/useAccessMode";
 import { isStaleSessionError, request } from "../composables/portal-session-state";
 import type { MemberProfile, MemberProfileFields } from "../types";
 import MemberProfileEditor from "./MemberProfileEditor.vue";
 
 const endpoint = "/api/public/subscriptions/member/profile";
+const { memberMode } = useAccessMode();
 const profile = ref<MemberProfile>();
 const loading = ref(true);
 const error = ref("");
@@ -36,9 +38,9 @@ onMounted(loadProfile);
 </script>
 
 <template>
-  <section class="card" aria-label="会员资料">
-    <h2 class="profile-card-title">会员资料</h2>
-    <p v-if="loading" role="status">正在读取会员资料…</p>
+  <section class="card" :aria-label="memberMode ? '会员资料' : '用户资料'">
+    <h2 class="profile-card-title">{{ memberMode ? "会员资料" : "用户资料" }}</h2>
+    <p v-if="loading" role="status">{{ memberMode ? "正在读取会员资料…" : "正在读取用户资料…" }}</p>
     <div v-else-if="error" role="alert">
       <p>{{ error }}</p>
       <button type="button" @click="loadProfile">重新读取</button>

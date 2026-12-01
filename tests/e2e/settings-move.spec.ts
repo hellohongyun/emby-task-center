@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
  * 「运营设置」拆分的端到端验证（真实构建产物，接口用夹具替换）。
  *
  * 2026-09 的调整：
- *   - 追更整体下线 →「会员与运营」只剩 会员 / 使用记录 两段；任务中心看板不再有创建入口；
+ *   - 「会员与运营」只剩会员和使用记录两段；
  *   - 邮件默认、用户邮件代设、公告管理、平台说明与规范 四块搬进「系统设置」。
  */
 
@@ -24,19 +24,24 @@ const articles = [
 ];
 
 async function installFixtures(page: Page): Promise<void> {
+  let authenticated = false;
   await page.route("**/api/**", async (route) => {
     await route.fulfill({ json: {} });
   });
   await page.route("**/api/auth/lock-status", (route) =>
     route.fulfill({ json: { locked: false, retryAfterSeconds: 0 } }),
   );
-  await page.route("**/api/auth/login", (route) => route.fulfill({ status: 204 }));
+  await page.route("**/api/auth/login", (route) => {
+    authenticated = true;
+    return route.fulfill({ status: 204 });
+  });
+  await page.route("**/api/auth/session", (route) => route.fulfill({ status: authenticated ? 204 : 401 }));
+  await page.route("**/api/access-mode", (route) => route.fulfill({ json: { mode: "member" } }));
   await page.route("**/api/integrations/status", (route) =>
     route.fulfill({ json: { emby: { configured: true, ok: true }, email: { configured: true, ok: true } } }),
   );
   // 「全局通知收件人」接口随任务更新通知整条链下线（2026-09），这里不再需要夹具。
   await page.route("**/api/library/roots", (route) => route.fulfill({ json: { roots: [] } }));
-  await page.route("**/api/tasks", (route) => route.fulfill({ json: { tasks: [], retentionHours: 24 } }));
   await page.route("**/api/submission-users", (route) => route.fulfill({ json: { users: [] } }));
   await page.route("**/api/emby/users", (route) => route.fulfill({ json: { users: [] } }));
   await page.route("**/api/emby/sessions", (route) => route.fulfill({ json: { sessions: [] } }));
@@ -65,7 +70,7 @@ async function login(page: Page): Promise<void> {
   ]);
   if (await password.count()) {
     await password.fill("fixture-password");
-    await page.getByRole("button", { name: "进入任务中心" }).click();
+    await page.getByRole("button", { name: "进入管理后台" }).click();
   }
   await expect(heading).toBeVisible({ timeout: 25_000 });
 }
@@ -74,7 +79,7 @@ test("会员与运营只剩会员与使用记录两段，运营设置整段消�
   await installFixtures(page);
   await login(page);
 
-  const tabs = page.getByRole("navigation", { name: "会员与运营分区" });
+  const tabs = page.getByRole("navigation", { name: "账号与运营分区" });
   await expect(tabs.getByRole("button", { name: "会员" })).toBeVisible();
   await expect(tabs.getByRole("button", { name: "使用记录" })).toBeVisible();
   await expect(tabs.getByRole("button", { name: "运营设置" })).toHaveCount(0);
@@ -103,59 +108,4 @@ test("系统设置里能看到搬过来的公告、平台说明与两块邮件�
   await expect(page.getByText("任务更新通知")).toHaveCount(0);
   await expect(page.getByText(/追更/)).toHaveCount(0);
   await page.screenshot({ path: ".local/system-settings-content-mail.png", fullPage: true });
-});
-
-test("任务中心：搜 TMDB 新建入库任务（追更入口不复存在）", async ({ page }) => {
-  await installFixtures(page);
-  const created: string[] = [];
-  // 看板走的是管理端检索接口 /api/tmdb/search（不是门户的 /api/public/tmdb/search）
-  await page.route("**/api/tmdb/search**", (route) =>
-    route.fulfill({
-      json: {
-        results: [
-          { id: 70523, mediaType: "tv", title: "暗黑", originalTitle: "Dark", releaseYear: 2017, posterUrl: null },
-          {
-            id: 603,
-            mediaType: "movie",
-            title: "黑客帝国",
-            originalTitle: "The Matrix",
-            releaseYear: 1999,
-            posterUrl: null,
-          },
-        ],
-      },
-    }),
-  );
-  await page.route("**/api/tasks", async (route) => {
-    if (route.request().method() === "POST") {
-      created.push(route.request().postData() ?? "");
-      return await route.fulfill({ status: 201, json: { created: true, task: { id: 1 }, seasons: [] } });
-    }
-    return await route.fulfill({ json: { tasks: [], retentionHours: 24 } });
-  });
-  await login(page);
-  await page.goto("/login/tasks");
-
-  await expect(page.getByRole("heading", { name: "任务看板" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "刷新" })).toBeVisible();
-  // 追更时代的「追踪剧集」入口不再存在，取而代之的是「新建任务」（完结入库）
-  await expect(page.getByRole("button", { name: /追踪剧集/ })).toHaveCount(0);
-
-  await page
-    .getByRole("button", { name: /新建任务/ })
-    .first()
-    .click();
-  await expect(page.getByRole("dialog", { name: "新建任务" })).toBeVisible();
-  await page.getByPlaceholder("输入剧名或片名搜索 TMDB").fill("暗黑");
-  await page.getByRole("button", { name: "搜索" }).click();
-  await expect(page.getByRole("button", { name: /新建任务 →/ })).toHaveCount(2);
-  // 抽屉自己截图：整页截屏会按窗口高度把抽屉底部的说明裁掉，作为证据看不全。
-  await page.getByRole("dialog", { name: "新建任务" }).screenshot({ path: ".local/task-board-create-drawer.png" });
-
-  await page
-    .getByRole("button", { name: /新建任务 →/ })
-    .first()
-    .click();
-  await expect.poll(() => created.length).toBe(1);
-  expect(JSON.parse(created[0]!)).toMatchObject({ tmdbId: 70523, title: "暗黑", mediaType: "tv" });
 });

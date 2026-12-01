@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { createDatabase } from "@emby-task-center/database/client";
-import { libraryItems, mediaAliases, mediaItems, mediaRoots } from "@emby-task-center/database/schema";
+import { libraryItems, mediaAliases, mediaItems, mediaRoots, mediaTasks } from "@emby-task-center/database/schema";
 import type { TmdbClient } from "../tmdb/client";
 import { cleanupOrphanMediaItems, matchUnresolvedToTmdb } from "./tmdb-enrichment";
 
@@ -18,8 +18,6 @@ function tmdbMock(results: Awaited<ReturnType<TmdbClient["search"]>>): TmdbClien
       lastAirDate: null,
       nextAirDate: null,
     }),
-    airedEpisodeCount: async () => 1,
-    seasonEpisodes: async () => [],
   };
 }
 
@@ -194,7 +192,7 @@ describe("TMDB enrichment for unresolved STRM", () => {
     handle.close();
   });
 
-  it("cleans orphan media items but keeps items referenced by files or tasks", async () => {
+  it("cleans orphan media items while preserving library entries and historical task references", () => {
     const handle = createDatabase(":memory:");
     const now = new Date().toISOString();
     const old = new Date(Date.now() - 40 * 24 * 60 * 60 * 1000).toISOString();
@@ -224,8 +222,8 @@ describe("TMDB enrichment for unresolved STRM", () => {
         platforms: [],
         externalIds: {},
         tmdbPayload: {},
-        createdAt: now,
-        updatedAt: now,
+        createdAt: old,
+        updatedAt: old,
       })
       .returning({ id: mediaItems.id })
       .get();
@@ -246,6 +244,23 @@ describe("TMDB enrichment for unresolved STRM", () => {
         updatedAt: old,
       })
       .returning({ id: mediaItems.id })
+      .get();
+    const historical = handle.db
+      .insert(mediaItems)
+      .values({ tmdbId: 3, mediaType: "movie", title: "历史电影", createdAt: old, updatedAt: old })
+      .returning({ id: mediaItems.id })
+      .get();
+    const historicalTask = handle.db
+      .insert(mediaTasks)
+      .values({
+        mediaItemId: historical.id,
+        idempotencyKey: "historical-movie",
+        taskType: "ingest",
+        status: "completed",
+        createdAt: old,
+        updatedAt: old,
+      })
+      .returning()
       .get();
     handle.db.insert(mediaAliases).values({ itemId: orphan.id, name: "别名", createdAt: now }).run();
     handle.db
@@ -271,7 +286,8 @@ describe("TMDB enrichment for unresolved STRM", () => {
         .from(mediaItems)
         .all()
         .map((item) => item.id),
-    ).toEqual([used.id]);
+    ).toEqual([used.id, historical.id]);
+    expect(handle.db.select().from(mediaTasks).all()).toEqual([historicalTask]);
     expect(handle.db.select().from(mediaAliases).all()).toHaveLength(0);
     handle.close();
   });

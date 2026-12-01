@@ -78,8 +78,10 @@ test("market publication, subscriptions, personal order, admin inspection and re
     await expect(cover).toHaveAttribute("src", /\/poster\?tag=/);
     await expect.poll(() => cover.evaluate((image: HTMLImageElement) => image.naturalHeight)).toBe(240);
     await expect(cover).toHaveCSS("object-fit", "contain");
-    await otherPage.getByRole("button", { name: "启用媒体库", exact: true }).click();
-    await expect(otherPage.getByRole("button", { name: "关闭媒体库", exact: true })).toBeVisible();
+    // 市场上还有后台自动创建的腾讯榜单系统库，操作范围限定到本用例上架的手选库卡片。
+    const sharedCard = otherPage.getByRole("article", { name: "同源市场精选" });
+    await sharedCard.getByRole("button", { name: "启用媒体库", exact: true }).click();
+    await expect(sharedCard.getByRole("button", { name: "关闭媒体库", exact: true })).toBeVisible();
     expect(
       (
         await other.request.patch(`${app.baseURL}/api/public/virtual-libraries/${id}`, { data: { name: "越权修改" } })
@@ -170,11 +172,11 @@ test("market publication, subscriptions, personal order, admin inspection and re
     await expect(otherPage.getByRole("status")).toContainText("已恢复默认");
     expect(await views()).toEqual(["fixture-movies", id]);
     await otherPage.getByRole("button", { name: "媒体库市场", exact: true }).click();
-    await otherPage.getByRole("button", { name: "关闭媒体库", exact: true }).click();
-    await expect(otherPage.getByRole("button", { name: "启用媒体库", exact: true })).toBeVisible();
+    await sharedCard.getByRole("button", { name: "关闭媒体库", exact: true }).click();
+    await expect(sharedCard.getByRole("button", { name: "启用媒体库", exact: true })).toBeVisible();
     expect(await views()).toEqual(["fixture-movies"]);
-    await otherPage.getByRole("button", { name: "启用媒体库", exact: true }).click();
-    await expect(otherPage.getByRole("button", { name: "关闭媒体库", exact: true })).toBeVisible();
+    await sharedCard.getByRole("button", { name: "启用媒体库", exact: true }).click();
+    await expect(sharedCard.getByRole("button", { name: "关闭媒体库", exact: true })).toBeVisible();
     await ownerPage.getByRole("button", { name: "下架市场", exact: true }).click();
     await expect(ownerPage.getByRole("button", { name: "上架市场", exact: true })).toBeVisible();
     expect(await views()).toEqual(["fixture-movies"]);

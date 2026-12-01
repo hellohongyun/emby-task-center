@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import type { AppDatabase } from "@emby-task-center/database/client";
 import { concurrencyEscalationState, submissionUsers } from "@emby-task-center/database/schema";
 import type { EmbyClient } from "../integrations/emby-client";
+import { importedWithoutStreamLimit, readAccountMode } from "./account-mode";
 
 /** 未登记会员的 Emby 账号，默认允许的同时播放路数（0 = 不限）。 */
 export const DEFAULT_STREAM_LIMIT = 1;
@@ -43,9 +44,12 @@ export class StreamLimitResolver {
 
   /** 解析上限：返回 null 表示不限。 */
   async limitFor(embyUserId: string): Promise<number | null> {
+    const state = readAccountMode(this.database);
+    if (state.mode === "user") return null;
     // 管理员**先判**：他自己的账号要能多设备、要给自动化用，即便被登记成了会员也不受限。
     if (await this.isAdministrator(embyUserId)) return null;
     const member = this.database.select().from(submissionUsers).where(eq(submissionUsers.embyUserId, embyUserId)).get();
+    if (member && importedWithoutStreamLimit(state, member)) return null;
     if (member?.embyMaxStreams != null && member.embyMaxStreams > 0) return member.embyMaxStreams;
     return this.defaultLimit > 0 ? this.defaultLimit : null;
   }
@@ -57,6 +61,7 @@ export class StreamLimitResolver {
    * 要把冻结会员的每一个会话都掐掉，直到冻结到期（到期由升级任务恢复账号）。
    */
   isFrozen(embyUserId: string): boolean {
+    if (readAccountMode(this.database).mode === "user") return false;
     const member = this.database.select().from(submissionUsers).where(eq(submissionUsers.embyUserId, embyUserId)).get();
     if (!member) return false;
     const state = this.database

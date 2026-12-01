@@ -76,7 +76,7 @@ function freeze() {
 it("revalidates the same cookie after admin disable and deletion", async () => {
   expect((await get("library/list")).status).toBe(200);
   db.db.update(submissionUsers).set({ enabled: false }).run();
-  for (const path of ["subscriptions/member", "tmdb/search", "pansou/search", "tgto/resources/search", "image"]) {
+  for (const path of ["subscriptions/member", "tmdb/search", "image"]) {
     const res = await get(path);
     expect(res.status).toBe(403);
     expect(await res.json()).toEqual({ error: "member_disabled" });
@@ -94,8 +94,6 @@ it("allows expired profile and renewal but blocks all content and password/unfre
     "library/recent",
     "tmdb/details",
     "image",
-    "pansou/search",
-    "tgto/resources/search",
     "subscriptions/member/emby/password",
     "subscriptions/member/unfreeze",
   ]) {

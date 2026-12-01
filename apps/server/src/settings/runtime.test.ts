@@ -84,8 +84,6 @@ describe("settings apply at runtime", () => {
         lastAirDate: null,
         nextAirDate: null,
       }),
-      airedEpisodeCount: async () => 1,
-      seasonEpisodes: async () => [],
     };
     // 与 index.ts 同款接线：凭据与连接状态都从运行时快照现取（保存设置后不必重启）。
     const email = createEmailNotifier({ resolve: () => getRuntimeSettings().email });

@@ -39,7 +39,6 @@ const DEAD_LEGACY_ENV = [
   "TGTO_BOT_USERNAME",
   "TGTO_INGEST_SOURCE",
   "TGTO_INGEST_DRY_RUN",
-  "PANSOU_MAGNET_TARGET",
 ];
 
 function registryEnvNames(): string[] {

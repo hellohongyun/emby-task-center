@@ -23,7 +23,7 @@ export function useSettings(requireAuth?: (() => void) | undefined, fetchImpl: t
   const loaded = ref(false);
   const error = ref("");
   const message = ref("");
-  /** 本次保存里"需要重启应用才生效"的键（会话密钥、Redis 连接等启动时读取的配置）。 */
+  /** 本次保存中需要重启才能生效的配置键。 */
   const restartRequired = ref<string[]>([]);
   let stopped = false;
   let revision = 0;
@@ -194,11 +194,10 @@ export function useSettings(requireAuth?: (() => void) | undefined, fetchImpl: t
   };
 }
 
-/** 把接口返回的任意值渲染成表单里的文本（数组用逗号连接）。 */
+/** 把设置值转换为表单文本。 */
 export function settingToInput(entry: PublicSettingEntry): string {
   const value = entry.value;
   if (value === null || value === undefined) return "";
-  if (Array.isArray(value)) return value.join(",");
   if (typeof value === "boolean") return value ? "true" : "false";
   return String(value);
 }
@@ -208,12 +207,6 @@ export function parseSettingInput(entry: PublicSettingEntry, raw: string | numbe
   // <input type="number"> 的 v-model 会给出 number，统一按文本处理。
   const text = typeof raw === "number" ? String(raw) : raw;
   const trimmed = text.trim();
-  if (Array.isArray(entry.value)) {
-    return trimmed
-      .split(",")
-      .map((item) => item.trim())
-      .filter(Boolean);
-  }
   if (typeof entry.value === "boolean") return trimmed === "true" || trimmed === "1";
   if (typeof entry.value === "number") {
     const parsed = Number(trimmed);

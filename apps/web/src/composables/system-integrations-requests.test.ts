@@ -30,12 +30,7 @@ describe("system and integration request lifecycle", () => {
   it("ignores stale system 401 and finally while the replacement is loading", async () => {
     const old = deferred<Response>();
     const next = deferred<Response>();
-    const fetchImpl = vi
-      .fn()
-      .mockReturnValueOnce(old.promise)
-      .mockResolvedValueOnce(Response.json({ activity: [] }))
-      .mockReturnValueOnce(next.promise)
-      .mockResolvedValueOnce(Response.json({ activity: [] }));
+    const fetchImpl = vi.fn().mockReturnValueOnce(old.promise).mockReturnValueOnce(next.promise);
     const requireAuth = vi.fn();
     const api = useSystem(requireAuth, fetchImpl);
     const first = api.load();
@@ -52,10 +47,7 @@ describe("system and integration request lifecycle", () => {
 
   it("times out a stalled system success body and clears loading", async () => {
     vi.useFakeTimers();
-    const fetchImpl = vi
-      .fn()
-      .mockResolvedValueOnce(stalledBody())
-      .mockResolvedValueOnce(Response.json({ activity: [] }));
+    const fetchImpl = vi.fn().mockResolvedValueOnce(stalledBody());
     const api = useSystem(vi.fn(), fetchImpl);
     const pending = api.load();
     await vi.advanceTimersByTimeAsync(15_000);

@@ -4,7 +4,6 @@ import { libraryEpisodes, libraryItems, mediaItems } from "@emby-task-center/dat
 import type { EmbyClient } from "../integrations/emby-client";
 import { createEmbyLibraryReader } from "../integrations/emby-library-reader";
 import { createEmbyScan } from "./emby-scanner";
-import { computeMissingEpisodes } from "./missing-episode-scan";
 import { createLibraryService } from "./service";
 
 const series = (id: string) => ({ id, name: "合并集测试", type: "tv" as const, year: 2020, tmdbId: 100 });
@@ -95,7 +94,7 @@ describe("Emby combined episode files", () => {
     await expect(createEmbyScan(emby)("emby:fixture")).rejects.toThrow("emby_episode_conflicting_identity");
   });
 
-  it("persists the whole range on rescan, avoids false gaps and retains inventory after an invalid later scan", async () => {
+  it("persists the whole range on rescan and retains inventory after an invalid later scan", async () => {
     database = createDatabase(":memory:");
     const timestamp = "2026-01-01T00:00:00.000Z";
     database.db
@@ -131,17 +130,6 @@ describe("Emby combined episode files", () => {
     expect(items).toHaveLength(1);
     expect(items[0]).toMatchObject({ id: original.id, embyItemId: "combined", mediaItemId: 1 });
     expect(episodes.map((row) => row.episodeNumber)).toEqual([1, 2, 3]);
-    const computation = computeMissingEpisodes(
-      [
-        {
-          seasonNumber: 1,
-          episodes: [1, 2, 3].map((episodeNumber) => ({ episodeNumber, name: null, airDate: "2020-01-01" })),
-        },
-      ],
-      new Map([[1, new Set(episodes.map((row) => row.episodeNumber!))]]),
-      new Date(2026, 9, 18),
-    );
-    expect(computation).toMatchObject({ missingCount: 0, storedCount: 3 });
 
     source = [{ ...rawEpisode(1), Id: "valid-prefix" }, rawEpisode(0)];
     await expect(library.scanRoot("fixture")).rejects.toThrow("emby_episode_invalid_range");

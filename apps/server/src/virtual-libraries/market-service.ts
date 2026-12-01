@@ -16,6 +16,7 @@ import { createVirtualLibraryStore } from "./store";
 import { memberAccessError } from "../subscriptions/member-access";
 import { privateIdentity } from "./private-access";
 import { createUpstreamLibraryMarketService } from "./upstream-market-service";
+import { tencentSystemMarketSummary } from "./tencent-system/summary";
 
 export const adminMarketSubscriber = "admin:primary-admin";
 export type MarketActor = { memberId?: number; adminId?: string };
@@ -67,6 +68,8 @@ export function createVirtualLibraryMarketService(database: AppDatabase) {
     );
   }
   function authorAvailable(library: VirtualLibrary) {
+    // 腾讯榜单系统库由后台维护，不依赖任何普通会员的账号状态。
+    if (library.source === "tencent") return true;
     if (library.ownerAdminId === "primary-admin") return true;
     if (library.ownerMemberId == null) return false;
     const member = database.select().from(submissionUsers).where(eq(submissionUsers.id, library.ownerMemberId)).get();
@@ -117,23 +120,43 @@ export function createVirtualLibraryMarketService(database: AppDatabase) {
   }
   function list(actor: MarketActor): MarketLibrary[] {
     const ownIds = effectiveOwnIds(actor);
+    const subscriberId = subscriberFor(actor);
+    const tencentSummaries = tencentSystemMarketSummary(database);
     return [
       ...store
         .list()
         .filter(available)
-        .map((library) => ({
-          ...library,
-          ownerMemberId: undefined,
-          ownerAdminId: undefined,
-          itemCount: owned(library, actor) ? library.itemCount : 0,
-          authorName: library.ownerAdminId ? "管理员" : "用户",
-          authorAvatarUrl:
-            library.ownerMemberId != null ? `/api/virtual-library-market/${library.id}/author-avatar` : null,
-          owned: owned(library, actor),
-          canSubscribe: !ownIds.has(library.id),
-          enabled: ownIds.has(library.id) || enabled(subscriberFor(actor), library),
-        })),
-      ...external.list(subscriberFor(actor)),
+        .map((library) => {
+          const tencent = library.source === "tencent" ? tencentSummaries.get(library.id) : undefined;
+          const isOwnVisible = ownIds.has(library.id);
+          const base = {
+            ...library,
+            ownerMemberId: undefined,
+            ownerAdminId: undefined,
+            owned: owned(library, actor),
+            canSubscribe: !isOwnVisible,
+            enabled: isOwnVisible || enabled(subscriberId, library),
+          };
+          if (tencent) {
+            return {
+              ...base,
+              itemCount: 0,
+              authorName: "腾讯视频",
+              authorAvatarUrl: null,
+              enabled: isOwnVisible || enabled(subscriberId, library),
+              source: "tencent" as const,
+              tencent,
+            };
+          }
+          return {
+            ...base,
+            itemCount: isOwnVisible ? library.itemCount : 0,
+            authorName: library.ownerAdminId ? "管理员" : "用户",
+            authorAvatarUrl:
+              library.ownerMemberId != null ? `/api/virtual-library-market/${library.id}/author-avatar` : null,
+          };
+        }),
+      ...external.list(subscriberId),
     ];
   }
   function publication(actor: MarketActor, id: string, published: boolean) {

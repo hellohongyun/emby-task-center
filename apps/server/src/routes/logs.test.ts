@@ -72,9 +72,9 @@ describe("logs API", () => {
           {
             level: "warn",
             source: "web",
-            message: "task slow",
+            message: "dashboard slow",
             method: "GET",
-            path: "/api/tasks",
+            path: "/api/system/status",
             status: 400,
             durationMs: 123,
             detail: "b".repeat(2_500),
@@ -97,7 +97,7 @@ describe("logs API", () => {
     expect(rows[1]).toMatchObject({
       level: "warn",
       method: "GET",
-      path: "/api/tasks",
+      path: "/api/system/status",
       status: 400,
       durationMs: 123,
       detail: "b".repeat(2_000),
@@ -123,7 +123,7 @@ describe("logs API", () => {
           level: i % 2 === 0 ? "info" : "error",
           source: i % 2 === 0 ? "server" : "web",
           message: `event ${i}`,
-          path: `/api/tasks/${i}`,
+          path: `/api/library/roots/${i}`,
           createdAt: new Date().toISOString(),
         })
         .run();
@@ -139,7 +139,7 @@ describe("logs API", () => {
 
     const byQuery = await (await fetch(`${baseUrl}/api/logs?q=event%202`, { headers: { cookie } })).json();
     expect(byQuery.logs).toHaveLength(1);
-    expect(byQuery.logs[0]).toMatchObject({ message: "event 2", path: "/api/tasks/2" });
+    expect(byQuery.logs[0]).toMatchObject({ message: "event 2", path: "/api/library/roots/2" });
 
     const firstPage = await (await fetch(`${baseUrl}/api/logs?limit=2`, { headers: { cookie } })).json();
     expect(firstPage.logs).toHaveLength(2);
@@ -156,17 +156,17 @@ describe("logs API", () => {
 
   it("records authenticated api requests but skips the logs endpoint itself", async () => {
     const cookie = await login();
-    await fetch(`${baseUrl}/api/tasks`, { headers: { cookie } });
+    await fetch(`${baseUrl}/api/system/status`, { headers: { cookie } });
     await fetch(`${baseUrl}/api/logs`, { headers: { cookie } });
 
-    const taskLogs = database.db.select().from(logs).where(eq(logs.path, "/api/tasks")).all();
-    expect(taskLogs).toHaveLength(1);
-    expect(taskLogs[0]).toMatchObject({
+    const statusLogs = database.db.select().from(logs).where(eq(logs.path, "/api/system/status")).all();
+    expect(statusLogs).toHaveLength(1);
+    expect(statusLogs[0]).toMatchObject({
       source: "server",
       method: "GET",
-      path: "/api/tasks",
+      path: "/api/system/status",
       status: 200,
-      message: "读取任务列表",
+      message: "读取系统状态",
       level: "info",
     });
 

@@ -35,7 +35,7 @@ async function submit() {
       <img class="mark" src="/logo.svg" alt="" aria-hidden="true" />
       <span class="eyebrow">PRIVATE MEDIA LIBRARY</span>
       <h1 id="login-title">{{ SITE_BRAND_NAME }}</h1>
-      <p>这是家庭共享管理站。用管理员账号登录后，可以发布和查看所有媒体任务。</p>
+      <p>用管理员账号登录后可管理媒体库和用户。</p>
 
       <form @submit.prevent="submit" :aria-busy="busy">
         <label for="admin-username">管理员账号</label>
@@ -68,7 +68,7 @@ async function submit() {
           />
         </div>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
-        <button type="submit" :disabled="busy || !password">{{ busy ? "验证中…" : "进入任务中心" }}</button>
+        <button type="submit" :disabled="busy || !password">{{ busy ? "验证中…" : "进入管理后台" }}</button>
       </form>
 
       <small>首次部署的默认账号是 admin / admin123，登录后请在「系统设置」页修改口令。</small>

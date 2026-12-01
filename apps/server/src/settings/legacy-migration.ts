@@ -6,27 +6,17 @@
  *   - concurrency_policy_settings → concurrencyPolicy.*
  *   - mail_default_settings       → mail.*（只迁 membershipReminder；
  *     投稿相关的 mail.submission* 随投稿功能删除，taskUpdate 随任务更新通知整条链下线，都不再注册）
- *   - pansou_platform_settings    → pansou.enabledPlatforms（列表形态 encode 成数组；P1.5 收编，
- *     旧表保留但不再读取，管理员此后的修改一律写设置项）
  *
  * 规则：
  *  - 只在该设置键**尚无数据库行**时导入，绝不覆盖管理员已保存的值；可反复执行。
  *  - 旧表保留不删（回滚与对照用），读取路径已改走 app_settings；
  *    已下线功能的旧表不在此列，由 packages/database 的 reconcile.ts 直接丢掉。
  *  - 注册表里已经下线的键（{@link RETIRED_SETTING_KEYS}）顺手清行，见该常量注释。
- *
- * 另注：automation/task-settings.ts 是**按任务的数据**（匹配别名、通知收件人），
- * 不是全局配置，因此不在迁移范围内。
  */
 import { eq } from "drizzle-orm";
 
 import type { AppDatabase } from "@emby-task-center/database/client";
-import {
-  appSettings,
-  concurrencyPolicySettings,
-  mailDefaultSettings,
-  pansouPlatformSettings,
-} from "@emby-task-center/database/schema";
+import { appSettings, concurrencyPolicySettings, mailDefaultSettings } from "@emby-task-center/database/schema";
 import { settingDefinition, type SettingKey } from "./registry";
 import { SETTINGS_ACTOR_ENV_SEED, writeSettings } from "./store";
 
@@ -89,15 +79,6 @@ export function migrateLegacyConfig(database: AppDatabase): LegacyMigrationResul
     queue("concurrencyPolicy.disableAfterMinutes", concurrency.disableAfterMinutes);
     queue("concurrencyPolicy.disableForHours", concurrency.disableForHours);
     queue("concurrencyPolicy.adminEmail", concurrency.adminEmail ?? "");
-  }
-
-  // PanSou 平台开关：旧表只有"显式保存过的行"；整表为空说明管理员没动过，保持注册表默认。
-  const pansouRows = database.select().from(pansouPlatformSettings).all();
-  if (pansouRows.length > 0) {
-    queue(
-      "pansou.enabledPlatforms",
-      pansouRows.filter((row) => row.enabled).map((row) => row.platform),
-    );
   }
 
   // 旧表是整行开关（两列），现在注册表只剩一列：membershipReminder 照迁，

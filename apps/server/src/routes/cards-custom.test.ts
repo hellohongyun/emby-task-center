@@ -50,8 +50,6 @@ describe("自定义卡密：固定到期日、名称与彩蛋文案", () => {
         lastAirDate: null,
         nextAirDate: null,
       }),
-      airedEpisodeCount: async () => 1,
-      seasonEpisodes: async () => [],
     };
     const app = createApp({
       database: database.db,

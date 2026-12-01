@@ -24,6 +24,8 @@ export interface ScannedMediaItem {
    * relativePath 会变，靠路径认行会把同一部作品当成新条目、并把旧行删掉。
    */
   embyItemId?: string;
+  /** Original Series ID; individual episode IDs remain in embyItemId. */
+  embySeriesId?: string;
   /** 海报引用（`emby:<条目Id>`）；媒体库改由 Emby 驱动后不再指向磁盘文件。 */
   posterPath?: string | null;
   /** Release-quality tags parsed from the path, e.g. 2160p / HEVC / DoVi / Atmos. */

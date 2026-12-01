@@ -72,61 +72,6 @@ img {
 .main-content {
   padding: 18px 18px 14px 20px;
 }
-.demo-banner {
-  position: fixed;
-  z-index: 45;
-  right: 18px;
-  bottom: 18px;
-  width: min(380px, calc(100% - 36px));
-  min-height: 52px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 10px 8px 13px;
-  border: 1px solid #5e4b1d;
-  border-radius: 8px;
-  color: #d7c58d;
-  background: #211c0f;
-  box-shadow: 0 15px 45px rgb(0 0 0 / 38%);
-  font-size: 12px;
-}
-.demo-banner strong {
-  color: #f5c352;
-}
-.demo-banner.service-error {
-  border-color: #693435;
-  color: #d9a0a0;
-  background: #241213;
-}
-.demo-banner.service-error strong {
-  color: #ef8585;
-}
-.demo-banner span {
-  flex: 1;
-}
-.demo-banner button {
-  min-height: 44px;
-  padding: 0 13px;
-  border: 1px solid #6e5824;
-  border-radius: 6px;
-  color: #f4d578;
-  background: transparent;
-  cursor: pointer;
-}
-.loading-copy {
-  min-height: 380px;
-  display: grid;
-  place-items: center;
-  margin: 0;
-  color: #74838e;
-}
-.task-total {
-  padding: 22px 0 0;
-  color: #b8c2c8;
-  font-size: 14px;
-  text-align: center;
-}
-
 @media (max-width: 1024px) {
   :root {
     --header-height: 72px;
@@ -158,18 +103,6 @@ img {
   .main-content {
     padding: 8px 12px calc(116px + env(safe-area-inset-bottom));
   }
-  .demo-banner {
-    position: static;
-    width: 100%;
-    margin-bottom: 10px;
-    box-shadow: none;
-  }
-  .demo-banner span {
-    line-height: 1.45;
-  }
-  .task-total {
-    display: none;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -181,27 +114,6 @@ img {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
   }
-}
-
-.publish-scan-wait {
-  position: fixed;
-  z-index: 90;
-  top: 14px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 18px;
-  border: 1px solid #2c4035;
-  border-radius: 10px;
-  color: #d7f0d8;
-  background: #0f1d18;
-  box-shadow: 0 12px 40px rgb(0 0 0/45%);
-  font-size: 13px;
-}
-.publish-scan-wait strong {
-  color: #7fd08a;
 }
 
 /* ---------------------------------------------------------------------------
@@ -258,10 +170,7 @@ a,
 input,
 textarea,
 select,
-[role="button"],
-.task-card,
-.demo-banner,
-.publish-scan-wait {
+[role="button"] {
   transition:
     background-color 0.18s var(--ease),
     border-color 0.18s var(--ease),

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 
 import { createDatabase, type DatabaseHandle } from "@emby-task-center/database/client";
-import { libraryItems, mediaItems, mediaRoots, mediaTasks } from "@emby-task-center/database/schema";
+import { libraryItems, mediaItems, mediaRoots } from "@emby-task-center/database/schema";
 import { getDashboardSummary } from "./dashboard";
 
 describe("getDashboardSummary", () => {
@@ -17,16 +17,7 @@ describe("getDashboardSummary", () => {
     database = createDatabase(join(directory, "app.sqlite"));
     const ts = new Date().toISOString();
 
-    const home = database.db
-      .insert(mediaItems)
-      .values({ mediaType: "movie", title: "甲", createdAt: ts, updatedAt: ts })
-      .returning()
-      .get();
-    const series = database.db
-      .insert(mediaItems)
-      .values({ mediaType: "tv", title: "乙", createdAt: ts, updatedAt: ts })
-      .returning()
-      .get();
+    database.db.insert(mediaItems).values({ mediaType: "movie", title: "甲", createdAt: ts, updatedAt: ts }).run();
     const root = database.db
       .insert(mediaRoots)
       .values({ name: "电影库", mediaType: "movie", containerPath: "/movies", createdAt: ts, updatedAt: ts })
@@ -42,52 +33,6 @@ describe("getDashboardSummary", () => {
       .insert(libraryItems)
       .values({ mediaRootId: root.id, relativePath: "b.mkv", sourceTitle: "b", createdAt: ts, updatedAt: ts })
       .run();
-
-    // 任务：pending / running / completed
-    database.db
-      .insert(mediaTasks)
-      .values({
-        mediaItemId: home.id,
-        taskType: "ingest",
-        status: "pending",
-        idempotencyKey: "t1",
-        createdAt: ts,
-        updatedAt: ts,
-      })
-      .run();
-    database.db
-      .insert(mediaTasks)
-      .values({
-        mediaItemId: home.id,
-        taskType: "ingest",
-        status: "running",
-        idempotencyKey: "t2",
-        createdAt: ts,
-        updatedAt: ts,
-      })
-      .run();
-    database.db
-      .insert(mediaTasks)
-      .values({
-        mediaItemId: series.id,
-        taskType: "ingest",
-        status: "completed",
-        idempotencyKey: "t3",
-        createdAt: ts,
-        updatedAt: ts,
-      })
-      .run();
-    database.db
-      .insert(mediaTasks)
-      .values({
-        mediaItemId: home.id,
-        taskType: "ingest",
-        status: "failed",
-        idempotencyKey: "t4",
-        createdAt: ts,
-        updatedAt: ts,
-      })
-      .run();
   });
 
   afterEach(() => {
@@ -95,18 +40,13 @@ describe("getDashboardSummary", () => {
     rmSync(directory, { recursive: true, force: true });
   });
 
-  it("aggregates task/library/member counts", () => {
+  it("aggregates library and member counts", () => {
     const summary = getDashboardSummary(database.db);
-    expect(summary.tasks.total).toBe(4);
-    expect(summary.tasks.pending).toBe(1);
-    expect(summary.tasks.processing).toBe(1);
-    expect(summary.tasks.completed).toBe(1);
-    expect(summary.tasks.failed).toBe(1);
     expect(summary.library.roots).toBe(1);
     expect(summary.library.items).toBe(2);
     expect(summary.library.matched).toBe(0);
     expect(summary.library.unmatched).toBe(2);
-    expect(summary.recentTasks.length).toBeGreaterThan(0);
+    expect(summary.members.total).toBe(0);
   });
 
   it("counts only enabled inventory and restores it without deleting stored rows", () => {
@@ -153,7 +93,6 @@ describe("getDashboardSummary", () => {
     database.db.update(mediaRoots).set({ enabled: false }).where(eq(mediaRoots.id, active.id)).run();
     expect(getDashboardSummary(database.db).library).toEqual({ roots: 0, items: 0, matched: 0, unmatched: 0 });
     expect(database.db.select().from(libraryItems).all()).toHaveLength(5);
-    expect(getDashboardSummary(database.db).tasks.total).toBe(4);
 
     database.db.update(mediaRoots).set({ enabled: true }).where(eq(mediaRoots.id, disabled.id)).run();
     expect(getDashboardSummary(database.db).library).toEqual({ roots: 1, items: 2, matched: 1, unmatched: 1 });

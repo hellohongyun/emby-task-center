@@ -2,6 +2,70 @@
 
 ## 单元与组件回归
 
+`source-extras.test.ts` 覆盖制作手写信、角色曲、小剧场、收官纪录片、联动宣传和系列回顾；只有明确数字主目录存在时才排除其他结局剪辑版本和作品前缀分支。编号正片、未知内容及无效身份有保留保护。`source-parts.test.ts` 验证上／下成对后发布一个逻辑集，保留原始 VID／标签和时长；缺半、同标签多 VID、三分片、跨集复用 VID、副标题冲突、未来或无效日期均不完整。卡片测试验证关联与缺失状态分开展示，可查看已排除内容的依据。
+
+独立真实读取曾验证斗罗大陆目录为 263 个逻辑集，其中第 240 集上下配对共 2038 秒，两个结局其他版本和角色分支另行记录；武动乾坤第 7 季返回 3 个已上线正片，联动、回顾及 MV 不计正片。剑来第二季及斩神第二季也核验过明确附加内容。这些数量是当次源样本，不作为固定排播规则或自动测试替代。
+
+腾讯视频独立页见 [功能说明](../docs/tencent-video.md)。支持动漫、电视剧、电影、综艺、纪录片五类；官方当前实际提供 17/20 个分类榜位，电影没有飙升榜，纪录片没有飙升榜与期待榜，未提供不能伪装成取数失败或用其他榜补齐。后台自动完成身份、季集／期次和缺失核验，证据不足会自动重试，不要求用户先管理关联。`apps/server/src/tencent` 与排期测试验证真实扫描归组（包括无海报）、分季差集、额外付费、等待期、失败保留、分页身份和暂停中断。前端腾讯组件及 composable 测试覆盖分类与榜种切换、自动状态展示、已有指定关联兼容、请求竞态、401、离页取消和集数区间显示。
+
+`category-source.test.ts` 验证五类官方配置、Search 分类 ID 动态发现、作品视频类型、有效配置缺榜与坏响应的区分，以及明确影片分类的唯一正片；`category-store.test.ts`、`category-service.test.ts` 和 `routes/tencent-category.test.ts` 验证旧动漫无分类 JSON、原榜单键保留、新分类复合键、同 CID 跨类去重、分类独立排名／错误、共享绑定、默认 API 类别与非法上下文拒绝。已有动漫榜单和详情仍在有效间隔内时，扩类只检查新类别榜位和新增作品；单轮 24 部详情按类别分配，失败或官方未提供的单榜不污染其他分类。
+
+`variety-source.test.ts` 验证正片期号与日期、真实章节导航和物理分页条数、上下合并、已上线付费正片及明确附加分列；加更、纯享、特辑等不计正片缺期。当前仅上篇上线时只发布上篇，未来下篇不计缺；重复、孤立下篇、未知中篇、非法日期和未知视频保守处理。`period-match.test.ts` 验证 Emby 物理号不同但期次相同、上下独立时长、日期跨年、季范围、缺半、未知版本与已证明缺期独立保留、付费附加不替代正片、完整新鲜快照、等价库存覆盖及已有指定关系。纯日期目录目前属于隔离回归，不能写成所有日期制综艺都已真实来源验收。
+
+`variety-scope.test.ts` 验证只有明确年度导航才读取北京时间当前年度、保留原始发行年份与显式统计范围，缺今年不拿去年替代。期次匹配回归另验证无时长 STRM 的明确上下标签、已有时长冲突保护、跨可靠等价库存合并上下证据，以及缺半的具体显示；腾讯源目录标签不被派生的缺失文案污染。电影语言版本回归验证不同明确语言、同名同长正片的证据保存，以及同语言重复、不同剪辑／时长和未知内容拒绝。
+
+成熟性回归另覆盖跨作品多季区间、合并集、映射空洞与本地集号复用拒绝、旧单季升级、双连接交错写入和数据库重开、跨连接同步租约／失效结果拒绝、连续不完整响应保留完整快照及库存时效。浏览器套件通过真实后台接口，在手机宽度编辑两段季集关联并刷新检查保存结果，截图 `.local/tencent-video-mapping-mobile.png`。
+
+`source-feature.test.ts` 验证来源明确单集和唯一已上线正片、准确「全1集」匹配、视频身份、时长、未来日期、预告／预约排除，以及混入第二个正片或未知内容时保守处理；数字第 1 集仍走原分集路径。`movie-auto.test.ts` 验证有效 `feature`、精确片名、同年份及可靠 Movie；`movie-versions.test.ts` 验证同可靠 TMDB ID 多副本自动选择有效新鲜库存、不同／未知身份拒绝、旧无效副本不遮蔽有效副本，以及未验证电影不绑 Series、TV／综艺单视频不误判电影、动漫与单正片纪录片兼容。电影缺片回归覆盖首次正片确认等待期、全部启用库有效新鲜、完全空库存保留未知和停用库排除。
+
+`movie.test.ts` 验证显式 Movie 选择、拒绝和分季／偏移混用、稳定 ID 与库范围、按目标查询及重开保留；`inventory-read.test.ts` 验证按关联目标补读分集、摘要缓存 30 秒上限，以及库根／扫描变化立即失效。测试使用隔离 SQLite 和本地扫描数据，不访问生产媒体库。
+
+构建后执行 `pnpm exec playwright test -c playwright.deep.config.ts tests/e2e/tencent-video.spec.ts`，通过临时 SQLite、编译后的应用、回环腾讯和 Emby HTTP 夹具验证采集到网页的链路、手动关联、下榜累计、失败降级、重启保留和 320／390／768 像素布局。用例同时检查「入库状态」为平铺按钮而非下拉框、分类与榜单导航数量、宽屏两列与手机单列布局、官方未提供榜单的禁用状态。浏览器与服务端禁止外网，图片存放于 `.local/tencent-video-desktop.png`、`.local/tencent-video-mobile.png`。夹具验收不代替腾讯真实来源的独立读取验证。
+
+同一浏览器套件另验证管理员显式选择电影、刷新后保留目标类型和关联结果、来源失败停止确定判断，截图 `.local/tencent-video-movie-mobile.png`。四榜实际来源及验证链路见 [数据源验证记录](../apps/server/src/tencent/source-research.md)，不能以夹具或单个排名角标替代真实来源取数。
+
+`tencent-movie-cases.ts` 由同一套件注册，验证唯一同年电影自动关联与重启保留、缺片等待期及来源失败降级，截图 `.local/tencent-video-auto-movie-mobile.png`、`.local/tencent-video-missing-movie-mobile.png`。`source-revision.test.ts` 验证采集协议升级后优先重验一次、旧记录暂不作确定判断、失败退避和数据库重开；手动关系及历史资料保持不变。
+
+`smart-match*.test.ts`、`smart-service.test.ts` 覆盖整剧与季年份不同、年番选择第五季、连续标题推偏移／跨季、真人与动态漫冲突、直接身份优先、近似标题的独立时长／日期佐证、连续 3 集门槛及强证据下的 7 天平台首播差。新季关系先验证母作品可靠 ID 或早季锚点，再以完整且新鲜的 Emby 分季快照核实；未知、部分返回和过期状态不据此报缺季。同可靠身份库存合并覆盖及跨来源占用冲突另有回归。
+
+`identity-provider.test.ts`、`identity-cache.test.ts` 覆盖真实 Emby reader 字段转换、实际 TMDB 客户端季概要解析、精确首播冲突、合并集不冒充单集、已知本地季首播齐全时不请求 TMDB、持久证据、过期／重试和取消迟到隔离。仅第 1 集可证明本地季首播，缺少第 1 集时不会把当前最早一集当首播。缺季与分片比较所用实时完整快照有效期为 15 分钟。
+
+`autonomous-availability.test.ts` 验证可靠母作品识别后仍需完整且新鲜的实时快照才能报缺季、快照出现新季时可在普通扫描完成前反映实际集数、过期／未来／部分结果保留未知，以及同可靠作品 ID 多库存合并覆盖、重制版和冲突身份不混合。
+
+`logical-inventory.test.ts` 核对源上下成对和本地两个物理文件的标题／独立时长、合并文件的合计时长、连续 3 集后续偏移验证，以及缺半、重复、边界不清和长剪辑版保留待核验。该投影不重写正常 Emby 扫描的物理编号。集成验收应分别核对 `pendingEpisodes` 与已证明缺失，确保个别未知项目不会清空其他确定缺集；隔离逻辑投影测试不代替实际 Emby 与完整网页流程验收。
+
+`tencent-smart-cases.ts` 注册到同一浏览器套件，用回环 HTTP、真实扫描与数据库验证第五季自动关联、额外付费缺集、合集隐藏和既有指定关系重启保留；截图 `.local/tencent-video-smart-s5-mobile.png`。夹具使用通用片名，避免依赖作品季号硬编码。
+
+`smart-compose.test.ts` 验证完整标题的标点变体召回、强命中后基础作品发现、多作品绝对编号组合、内部缺集、版本重叠及未确认边界保护。`tencent-composite-cases.ts` 使用通用片名和两个独立 Emby Series，通过真实 HTTP、扫描、SQLite 及手机浏览器验证四个分季区间自动组合、片名标点变化和重启保留；截图 `.local/tencent-video-composite-mobile.png`。实际火影忍者目录另经只读 Emby 元数据和隔离数据库验证为两部作品、24 段、720 集覆盖，不向 Emby 写入关联或编号。
+
+`smart-adapter-cross-work.test.ts` 另验证各区间独立保留媒体库与原 Series ID、过期／不完整／未来快照不降级为错误单季匹配、旧快照不能覆盖较新的扫描、受影响库存优先重取及精确报告内部缺集。组合浏览器流程也会移除续作的一集再重扫、执行下一轮同步，只报告对应来源集号；恢复并重扫同步后重新显示完整入库。
+
+`availability-scope.test.ts` 核对跨作品后段的完整／缺半分片、未知剪辑版本、其他真实缺集独立保留，以及无效或未来的资料／发现时间保护。`cross-work-scope.test.ts` 与 `smart-adapter-tail.test.ts` 防止同系列其他作品和文件条数差异掩盖正常连载的缺尾集。`logical-inventory-boundaries.test.ts` 验证两半全缺的实际编号布局、逐文件远程证据和跨季同号隔离。
+
+`smart-discovery-safety.test.ts` 验证弱前缀别名仅用于召回、唯一完整季首播与连续时长联合确认，以及仅年份、时长不符／稀疏、重复同日季、编号与版本冲突、可靠 ID 冲突和重复库存的保护。来源回归还验证通用 `cover_year` 不覆盖实际 `year`、明确小剧场期数和访谈分类；来源协议升级会分批重验旧记录，保留原资料和已有指定关联。
+
+`identity-snapshot-safety.test.ts` 使用实际 Emby reader 验证未分配季号的文件不能生成完整库存证明，合法特别篇和第 0 集不会污染正片快照；可用性回归另检查不完整快照不用于报告普通缺集，完整重读后恢复正常差集。
+
+`smart-premiere-safety.test.ts` 验证平台后续广播不冒充作品原始首播、不同年份同名改编版不阻塞已验证原作，以及强连续分集证据不会被单独的年份差异否定。
+
+`smart-documentary.test.ts` 验证可信作品／编号前缀标准化、纪录片短故事标题的连续链与八成覆盖门槛、独立时长支持，以及稀疏／顺序冲突、已知时长与首播冲突、TMDB 冲突、多候选和动画／真人类型隔离。实际只读 QA 克隆另确认河西走廊 10 集连续故事名可关联第一季且全部已入库；一路前行第 3 季在候选只有第 1／2 季、缺少可靠同源早季锚点时继续核验，不错绑旧季。该验证不写真实数据库或 Emby，不证明所有纪录片格式均已覆盖。
+
+`tencent-refresh-cases.ts` 注册在腾讯完整浏览器套件中，用真实 HTTP、扫描和隔离数据库配合浏览器时钟验证后台新增缺集及恢复后页面自动更新，已恢复作品自动移出缺集筛选，无需刷新或修改关联。请求与页面回归另验证手动读取接管旧轮询、请求竞态和新筛选失败不展示旧列表；该链路只轮询本项目后台，不增加上游采集频率。
+
+`rank-source.test.ts` 使用官方原生榜单响应的约简结构验证动态分类发现、多页完整读取、结束页、配置变更重取、重复 CID、截断、总数变化、排名采集中变化后整榜有界重读一次、错误榜种／作品类型、提前取消不发请求和取消隔离。`store-boards.test.ts` 核对四榜并集、独立排名、下榜重上榜、合法空榜和坏帧原子拒绝；`board-source-integration.test.ts` 用 SQLite 与实际 service 验证榜单版本升级不重采有效详情、手动关系／历史保留、失败退避及空榜能力边界。当前 `boardRevision="categories-v1"` 与保留的详情 `revision="6"` 独立，不能因五类扩展清空或复制旧作品记录。
+
+`tencent-four-board-cases.ts` 注册在腾讯完整浏览器套件，使用真实本地 HTTP 与严格原生请求协议夹具验证四榜切换、同 CID 四榜徽标、期待不误报缺失、一榜失败时其他榜继续更新、空榜与重上榜、重启与手机布局。夹具验证不替代外部来源实测；本次还独立通过正式 source 读取四榜，并以热播每页 10 条连续读取三页及空结束页验证原生分页语义。
+
+`packages/database/src/missing-episode-history.test.ts` 验证旧缺集快照保留全部原始字段和值，关联作品删除后快照仍可读取，重复迁移保持相同结果。全新数据库只创建现有功能的表。
+
+`apps/server/src/routes/account-mode.test.ts` 使用临时 SQLite、Emby 用户目录和邮件夹具，验证模式切换预览、旧权益保留、普通及管理员 QQ 账号导入与门户邮箱登录、门户与管理后台会话隔离、定时同步的拒绝条件、虚拟库访问及 Emby 并发策略来源校验。
+
+`apps/server/src/subscriptions/emby-user-source.test.ts` 覆盖旧设置首次确认、空名单和无法验证的服务器保留上次结果、换服后旧 ID 与 QQ 身份复核、过时预览拒绝和进行中结果隔离。
+
+`apps/server/src/subscriptions/emby-user-avatar-repair.test.ts` 使用模拟的 QQ 图片与 Emby HTTP 接口，验证用户模式自动补传空头像、上传失败后的重试回读、QQ 默认头像的跨重启冷却和手动重试，以及保留已有头像。
+
+`tests/e2e/account-mode.spec.ts` 在 390 像素视口使用编译后的服务、临时 SQLite、回环 Emby 和 SMTP 夹具。覆盖切换用户模式、确认首次同步、Emby 管理员使用邮箱验证码登录、保存 Emby 开关后启动自动同步、空目录保留权限和显式确认换服。构建后可用 `pnpm exec playwright test -c playwright.deep.config.ts tests/e2e/account-mode.spec.ts` 单独运行。
+
 市场与个人排序使用临时 SQLite 和本地 HTTP 上游验证：`market-service.test.ts`、`virtual-library-market.test.ts`、`market-proxy-http.test.ts`、`personal-library-order.test.ts`、`personal-library-order-legacy.test.ts`、`market-registration.test.ts` 及数据库 `virtual-library-market-reconcile.test.ts`。覆盖同源更新、作者独占编辑、管理员只读查看、订阅启停、下架及重上架撤权、账号状态、新注册默认幂等、跨类型排序及旧个人 Guid／Id 锚点迁移。管理员与会员使用同一个 Emby 账号时，开关共用订阅，作者写权限仍分开。旧全量同步模块的独立兼容测试使用专用测试应用，生产应用不再注册该接口。
 
 `admin-market-proxy-http.test.ts` 单独验证没有会员记录、仅显式绑定 Emby 账号的管理员：通过反代登录后，Views、MediaFolders 和根目录可显示自有库及已启用的系统库；未记录的旧令牌不取得市场范围，重新登录后恢复。测试还检查普通会员隔离和管理员冒用其他用户 ID 的拒绝，使用本地 HTTP 夹具，不连接真实播放器或服务器。
@@ -30,6 +94,8 @@ TgtoDrive 市场接入由 `upstream-market-service.test.ts`、`external-library-
 用户库只读查看由 `VirtualUserLibraries.test.ts` 验证首库自动选择、切库不残留旧内容、请求失败重试和影片筛选／缺图。`virtual-user-library-images.test.ts` 使用临时数据库与本地图片源验证管理员和关联范围校验、非数字 ID、缺图片 tag、无副作用读取及移除关联后拒绝访问；市场浏览器回归另检查真实图片请求加载成功。此处不修复作者关联，不使用公开海报端点放宽访问范围。
 
 市场详情由 `virtual-library-market-preview.test.ts` 和 `VirtualMarketDetails.test.ts` 验证：已上架但未启用的库可分页预览，订阅状态不变；未上架私人库、下架或作者不可用时拒绝详情和图片。系统库按查看者绑定范围查询，并发图片只合并进行中的目录核验，不缓存授权结果。作者头像使用认证代理，后台用户库显示头像，市场不暴露联系方式。组件回归覆盖中文错误、来源空态、分页、关闭与焦点恢复。
+
+腾讯榜单系统库复用现有市场页面。服务端回归在 `apps/server/src/virtual-libraries/tencent-system/`：`members.test.ts` 验证多分类按名次合并与固定分类顺序、当前在榜过滤、同一真实 Series 多季条目播放器去重、一个作品多 Series 展开、部分集数入库、目标季完全无集数排除、期待榜已上线作品可播放、电影语言版本不重复成两部、官方未提供与取数失败区分；`service.test.ts` 验证四个稳定库幂等创建、原子发布、输入签名不变时跳过重建、失败保留上次快照、下榜不影响订阅与个人排序、管理员名称／简介／下架跨重启保留，以及关联写入版本变化时在正常重建间隔内立即重建、构建期间再次修改不丢失、失败保留待处理版本后下一轮重试、重启后继续处理；`apps/server/src/tencent/match-revision.test.ts` 验证自动／手动／忽略等关联写入口成功提交后递增版本、被拒绝或回滚的写入不递增、关联版本变化会改变系统库输入签名；`market-tencent-admin-http.test.ts` 验证管理目录、名称／简介／上架／海报维护、手选写接口对系统库 404、下架撤权与重新上架不自动恢复、新用户默认只初始化一次、手动刷新合并触发；`market-tencent-api-http.test.ts` 验证市场只公开在榜作品数、详情按查看账号过滤映射与计数、分类筛选和分页、启用追加个人顺序、查看范围不可读时明确降级；`market-tencent-proxy-http.test.ts` 验证反代发现、库详情、只返回当前账号可播放条目、派生顺序与显式排序、关闭订阅与下架撤权、重新上架需手动启用、播放请求原样透传。数据库 `packages/database/src/tencent-system-library-reconcile.test.ts` 验证来源字段与两张快照表可重复对账、`source_key` 唯一约束、级联删除，旧手选库和映射不变。Web 组件 `TencentMarketCard.test.ts`、`TencentMarketDetails.test.ts` 和 `VirtualTencentSystemLibraries.test.ts` 覆盖卡片只显示在榜作品数与同步状态、详情查看者口径与分类筛选、管理面板折叠加载／保存／海报／刷新及失败保留；`VirtualLibraryTypes.test.ts` 另覆盖系统来源、同步和可播放状态文案。浏览器端到端用例 `tests/e2e/tencent-system-libraries.spec.ts`（已注册到 `playwright.real.config.ts`）使用临时 SQLite、种子快照与回环 HTTP，验证管理端市场里四个系统库卡片、来源与同步状态、在线榜作品数、详情平铺分类筛选与分页、管理员改名／上下架／手动刷新以及 390／1440 像素布局；该用例只覆盖管理端网页，真实 Emby 客户端与播放未在浏览器中验收，接口、反代和权限行为由上述服务端 HTTP 用例覆盖。
 
 真实浏览器用例为 `pnpm exec playwright test --config playwright.real.config.ts tests/e2e/market-library-details.spec.ts`（先 `pnpm build`），使用临时 SQLite、43 项本地影片及本地 QQ 图片夹具，验证未启用预览、真实头像和海报、分页／本页筛选、移动端布局、键盘焦点和下架撤权；不访问公网、不操作真实账号或片单。
 
@@ -90,7 +156,7 @@ pnpm exec playwright test --config playwright.real.config.ts tests/e2e/private-l
 
 `emby-library-order-proxy-linkage.test.ts` 使用真实管理 API、独立的本地 Emby 和 TgtoDrive HTTP 上游，以及本项目反代。验证 Emby Web「首页设置」实际使用的 `/Views` 查询按模板排列原生库、上游注入库和本项目虚拟库，覆盖隐藏项、单账号同步边界、反代重启、客户端鉴权及 206 分段读取。管理 API 测试另覆盖上游部分失败时保留已有模板及逐账号的反代预览错误提示。上游和 SQLite 均为测试夹具。
 
-缺集聚焦回归覆盖合并集闭区间持久化与重扫、所选启用库独立计算、停用库历史保留、公开 Emby 库 ID（含 GUID）与本地行号碰撞、删除前真实库存复核、当前库 Emby 跳转、只读 worker 一致快照与生命周期。前端覆盖切库清除选择、空库切换、待核对提示、迟到响应、401、超时和离页取消。只在临时数据库与本地上游中执行删除；真实库核对仅执行只读查询。
+库存回归覆盖合并集闭区间持久化、完整扫描与重扫、停用库的历史保留，以及公开 Emby 库 ID 的隔离。使用临时数据库与本地上游夹具。
 
 `apps/server/src/library/emby-unnumbered-specials.test.ts` 另覆盖无集号 S00 的保留与严格边界：正季、未知季缺号及非法数字仍拒绝；同真实 ID 去重，不同特别篇保留。临时文件 SQLite 验证库存文件数、正常合并集行、重扫稳定和重开持久化，不写真实 Emby。
 
@@ -182,7 +248,7 @@ pnpm exec playwright test -c playwright.real.config.ts
 
 独立套件启动编译后的应用、临时 SQLite 与本地 HTTP 测试服务，使用真实应用 HTTP 和浏览器交互。Emby 和 TMDB 上游均为本地夹具：测试启动器将 TMDB 请求重定向到本地，拒绝其他外网请求；浏览器也禁止外网访问。不使用生产数据库或真实 Emby、TMDB、SMTP。
 
-临时库关闭热榜来源，登录失败阈值设为 10，以便连续验证错误口令提示和正确登录；这不是生产默认锁定策略的验收。套件覆盖健康与 PWA 静态资源、实际鉴权、任务 API 幂等创建与看板、Emby 扫描与库存分页、设置脱敏、退出及管理员/会员会话隔离。虚拟媒体库流程额外验证创建、源库搜索与映射、刷新持久化、真实反代同时展示原库与虚拟库、原影片 ID 保持，以及解除关联后原片仍存在；截图 `.local/virtual-libraries-mvp.png` 仅含本地夹具数据。不验证外部片源入库、真实上游性能、PWA 离线能力或生产部署容量。浏览器运行时需预先安装。
+临时库关闭热榜来源，登录失败阈值设为 10，以便连续验证错误口令提示和正确登录。套件覆盖健康与 PWA 静态资源、管理端会话校验、Emby 扫描与库存分页、设置脱敏、退出及管理员与会员会话隔离。虚拟媒体库流程验证创建、源库搜索与映射、刷新持久化、真实反代展示原库与虚拟库、原影片 ID 保留，以及解除关联后原片仍可读取。浏览器运行时需预先安装。
 
 `mobile-library.spec.ts` 在 320、390、768 像素宽度检查媒体库搜索、筛选展开、详情关闭、移动导航和虚拟库创建、选片与编辑，断言内容不横向溢出、主要按钮触摸尺寸；1440 像素验证桌面筛选与侧栏布局。390 像素截图保存在 `.local/mobile-library.png` 和 `.local/mobile-virtual-libraries.png`，仅含隔离夹具数据。这些检查使用浏览器设备模拟，不代替真实手机、软键盘或 Emby 客户端验收。
 
@@ -190,20 +256,13 @@ pnpm exec playwright test -c playwright.real.config.ts
 
 移动导航还验证「更多 → 卡密」可进入实际卡密页面、显示正确标题并保持导航高亮，390 像素截图为 `.local/mobile-card-keys.png`；不生成、删除或兑换卡密。
 
+`real-flows.spec.ts` 验证旧任务中心和缺集总览链接返回数据总览，桌面与移动端入口和专用设置下线，旧接口返回 404。管理员会话通过独立接口检查。
+
 `mobile-card-keys.spec.ts` 使用另一套临时数据库，在 320、390、768、1440 像素宽度验证卡密表单、自定义日期选择、按天数生成，以及长名称和到期文案的展示、行内编辑取消与保存。它只生成和修改隔离测试卡，保存后核对到期日和天数未被编辑改变；不调用 AI、兑换或删除。界面截图位于 `.local/card-keys-ui-mobile.png`、`.local/card-keys-ui-mobile-list.png` 和 `.local/card-keys-ui-desktop.png`。
-
-`missing-episodes.spec.ts` 在 1440、390 像素验证真实扫描后的合并集识别、启用库独立统计、空库切换、疑似编号提示、删除选择隔离及横向溢出；另以公开 GUID 从 GET 选择到删除确认走完整流程，断言只删除所选夹具库并保留另一库副本。该文件使用专属临时数据库和本地 Emby/TMDB 上游，其他套件默认种子不变。手机截图 `.local/missing-episodes-fixed-mobile.png` 仅含夹具数据，可单独运行：
-
-```powershell
-pnpm build
-pnpm exec playwright test -c playwright.real.config.ts tests/e2e/missing-episodes.spec.ts
-```
 
 ## 深度联动
 
-`share-115.spec.ts` 使用编译后的应用、临时 SQLite 和本地 TgtoDrive HTTP 夹具，在手机宽度的会员门户与桌面管理员后台验证批量粘贴、访问码归属、部分成功与重提、权限隔离、异常核对和重启后的记录。可在 `pnpm build` 后执行 `pnpm exec playwright test -c playwright.deep.config.ts tests/e2e/share-115.spec.ts`。
-
-`apps/server/src/routes/tasks.test.ts` 验证网页构建产物放在 `.local` 等隐藏目录下时，首页和直接访问 `/login/115-shares` 均能加载应用。
+`share-115.spec.ts` 使用编译后的应用、临时 SQLite 和本地 TgtoDrive OpenAPI HTTP 夹具。测试配置填写 TgtoDrive 地址、OpenAPI 令牌并启用 115 自动转存，在手机宽度的会员门户与桌面管理员后台验证批量粘贴、访问码归属、部分成功与重提、权限隔离、异常核对和重启后的记录。可在 `pnpm build` 后执行 `pnpm exec playwright test -c playwright.deep.config.ts tests/e2e/share-115.spec.ts`。
 
 ```powershell
 pnpm exec vitest run apps/server/src/library/deep-scan-linkage.test.ts apps/server/src/routes/member-lifecycle-linkage.test.ts apps/server/src/shutdown.test.ts apps/server/src/fatal-errors.test.ts
@@ -213,9 +272,9 @@ pnpm exec playwright test -c playwright.deep.config.ts
 
 后端联动使用临时文件 SQLite、真实应用 HTTP、本地 Emby HTTP 与实际扫描/会员媒体库 worker，验证慢分页和写锁期间读取、重复扫描合并、不完整扫描保留库存、缓存更新、停用媒体库的可见性与历史保留，以及会员开通、停用、过期、续费和冻结限制。邮件仅在内存捕获；会员冻结状态由夹具写入，自动冻结触发由已有并发策略测试覆盖。
 
-浏览器深度套件包含独立套件的 6 项检查，并增加扫描中切页、读取中退出再登录、搜索后新建任务及刷新持久化、抽屉关闭重开后的旧搜索隔离、390 像素移动端导航和媒体库排序。应用 API 由编译后的服务处理，上游等待由本地 HTTP 服务控制。前端回归还通过可控请求时序验证任务操作旧 401 不影响新登录、完整响应超时、销毁后取消及独立写操作并行。
+浏览器深度套件覆盖扫描中切页、读取中退出再登录、390 像素移动端导航和媒体库排序。应用 API 由编译后的服务处理，上游等待由本地 HTTP 夹具控制。组件回归还检查管理端会话超时、销毁后取消和迟到响应隔离。
 
-`library-order.spec.ts` 使用独立的本地 Emby 与 TgtoDrive HTTP 上游，从管理后台实际调整顺序，核对保存草稿、单账号同步和全量同步。用 Emby Web 首页设置的 `/Views` 查询核对反代结果、隐藏项、权限和分页，模拟上游 503 检查草稿与生效模板保留，再重启编译后的应用并复用临时 SQLite 核对顺序恢复。浏览器覆盖桌面与 390 像素视口，Emby 设置页通过其 HTTP 查询验证。可单独运行：
+`library-order.spec.ts` 使用本地 Emby 与 TgtoDrive HTTP 上游。浏览器绑定管理员播放器账号并调整默认模板，核对保存前后以及新账号和已有个人排序的差异。通过 `/Views` 验证反代顺序、权限、隐藏项和分页，并核对没有写入上游排序。复用临时 SQLite 重启后验证顺序保留，在 390 像素视口验证恢复默认。可单独运行：
 
 ```powershell
 pnpm build

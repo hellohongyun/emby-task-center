@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from "vue";
+import { useAccessMode } from "../composables/useAccessMode";
 import type { MemberProfile, MemberProfileFields, SubmissionUser } from "../types";
 import MemberProfileEditor from "./MemberProfileEditor.vue";
 
@@ -10,6 +11,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ close: [] }>();
 const dialog = ref<HTMLDialogElement>();
+const { memberMode } = useAccessMode();
 
 onMounted(() => {
   if (typeof dialog.value?.showModal === "function") dialog.value.showModal();
@@ -25,7 +27,7 @@ const syncMemberAvatar = (replace: boolean) => props.syncAvatar(props.member.id,
   <dialog ref="dialog" class="profile-dialog" aria-labelledby="member-profile-title" @cancel.prevent="emit('close')">
     <header>
       <div>
-        <h3 id="member-profile-title">会员资料</h3>
+        <h3 id="member-profile-title">{{ memberMode ? "会员资料" : "用户资料" }}</h3>
         <p>{{ member.email }}</p>
       </div>
       <button type="button" @click="emit('close')">关闭</button>

@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { EMAIL_SCENES, type EmailScene } from "@emby-task-center/contracts/email-scenes";
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type { EmailPreview } from "../composables/useIntegrations";
 import ConcurrencyPolicyPanel from "./ConcurrencyPolicyPanel.vue";
+import { useAccessMode } from "../composables/useAccessMode";
 import EmailTemplatePreview from "./EmailTemplatePreview.vue";
 
 // 「全局通知收件人」随「任务更新通知」整条链删除（2026-09）：那条邮件链已无发送方，
@@ -24,6 +25,7 @@ const props = defineProps<{
   cancelEmailPreview: () => void;
 }>();
 const emit = defineEmits<{ refresh: [] }>();
+const { memberMode } = useAccessMode();
 /**
  * 「未配置」时说清还缺什么：以前只回一个布尔值，配了 SMTP 仍是"未配置"，
  * 用户只能猜自己漏填了哪一项（用户名/口令其实不是必需项）。
@@ -36,6 +38,12 @@ const missingEmailFieldsText = computed(() => {
 const message = ref("");
 const testAddress = ref("");
 const emailScene = ref<EmailScene>("test");
+const emailScenes = computed(() =>
+  memberMode.value ? EMAIL_SCENES : { test: EMAIL_SCENES.test, login: EMAIL_SCENES.login },
+);
+watch(memberMode, (enabled) => {
+  if (!enabled) emailScene.value = "test";
+});
 const testingEmby = ref(false);
 const testingEmail = ref(false);
 let stopped = false;
@@ -132,7 +140,7 @@ async function runTestEmail() {
         <label class="mail-scene">
           <span>邮件类型</span>
           <select v-model="emailScene">
-            <option v-for="(label, scene) in EMAIL_SCENES" :key="scene" :value="scene">{{ label }}</option>
+            <option v-for="(label, scene) in emailScenes" :key="scene" :value="scene">{{ label }}</option>
           </select>
         </label>
         <form class="mail-test" @submit.prevent="runTestEmail">
@@ -159,7 +167,7 @@ async function runTestEmail() {
       :preview-email="previewEmail"
       :cancel-email-preview="cancelEmailPreview"
     />
-    <ConcurrencyPolicyPanel :require-auth="requireAuth" />
+    <ConcurrencyPolicyPanel v-if="memberMode" :require-auth="requireAuth" />
   </section>
 </template>
 

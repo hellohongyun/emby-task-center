@@ -26,8 +26,6 @@ const tmdb: TmdbClient = {
     lastAirDate: null,
     nextAirDate: null,
   }),
-  airedEpisodeCount: async () => 0,
-  seasonEpisodes: async () => [],
 };
 
 describe("production HTTP direct login", () => {

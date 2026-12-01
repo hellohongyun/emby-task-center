@@ -382,7 +382,7 @@ export interface CleanupOptions {
 
 /**
  * 清理「无文件、无任务引用」的孤立媒体条目：
- * library_items（真实 STRM 文件）与 media_tasks（任务）仍引用的一律保留。
+ * 保留媒体库条目和历史任务仍引用的媒体元数据。
  * STRM 被删除后，下一次扫描会移除对应 library_items，再由本函数回收 TMDB 元数据。
  */
 export function cleanupOrphanMediaItems(database: AppDatabase, options: CleanupOptions = {}): number {

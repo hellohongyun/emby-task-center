@@ -6,10 +6,8 @@ import {
   mdiCloudDownloadOutline,
   mdiDatabaseSearchOutline,
   mdiFormatListNumbered,
-  mdiHome,
   mdiLogout,
   mdiMonitorDashboard,
-  mdiPlaylistRemove,
   mdiPlaylistPlus,
   mdiSortVariant,
   mdiTicketConfirmationOutline,
@@ -19,7 +17,7 @@ import {
 
 import type { AppView } from "../types";
 
-withDefaults(defineProps<{ view?: AppView }>(), { view: "tasks" });
+withDefaults(defineProps<{ view?: AppView; memberMode?: boolean }>(), { view: "home", memberMode: true });
 const emit = defineEmits<{ view: [view: AppView]; logout: [] }>();
 </script>
 
@@ -32,16 +30,6 @@ const emit = defineEmits<{ view: [view: AppView]; logout: [] }>();
       <button :class="['primary', { active: view === 'home' }]" type="button" @click="emit('view', 'home')">
         <SvgIcon type="mdi" :path="mdiViewDashboardOutline" :size="20" />数据总览
       </button>
-      <button :class="['primary', { active: view === 'tasks' }]" type="button" @click="emit('view', 'tasks')">
-        <SvgIcon type="mdi" :path="mdiHome" :size="20" />任务中心
-      </button>
-      <button
-        :class="['primary', { active: view === 'missingEpisodes' }]"
-        type="button"
-        @click="emit('view', 'missingEpisodes')"
-      >
-        <SvgIcon type="mdi" :path="mdiPlaylistRemove" :size="20" />缺集总览
-      </button>
       <button :class="['primary', { active: view === 'library' }]" type="button" @click="emit('view', 'library')">
         <SvgIcon type="mdi" :path="mdiDatabaseSearchOutline" :size="20" />媒体库
       </button>
@@ -51,6 +39,13 @@ const emit = defineEmits<{ view: [view: AppView]; logout: [] }>();
         @click="emit('view', 'virtualLibraries')"
       >
         <SvgIcon type="mdi" :path="mdiDatabaseSearchOutline" :size="20" />虚拟库与市场
+      </button>
+      <button
+        :class="['primary', { active: view === 'tencentVideo' }]"
+        type="button"
+        @click="emit('view', 'tencentVideo')"
+      >
+        <SvgIcon type="mdi" :path="mdiDatabaseSearchOutline" :size="20" />腾讯视频
       </button>
       <button
         :class="['primary', { active: view === 'mediaRequests' }]"
@@ -76,7 +71,7 @@ const emit = defineEmits<{ view: [view: AppView]; logout: [] }>();
         type="button"
         @click="emit('view', 'submissions')"
       >
-        <SvgIcon type="mdi" :path="mdiAccountGroup" :size="20" />会员与运营
+        <SvgIcon type="mdi" :path="mdiAccountGroup" :size="20" />{{ memberMode ? "会员与运营" : "用户与运营" }}
       </button>
       <button
         :class="['primary', { active: view === 'libraryOrder' }]"
@@ -85,7 +80,12 @@ const emit = defineEmits<{ view: [view: AppView]; logout: [] }>();
       >
         <SvgIcon type="mdi" :path="mdiSortVariant" :size="20" />默认媒体库顺序
       </button>
-      <button :class="['primary', { active: view === 'cardKeys' }]" type="button" @click="emit('view', 'cardKeys')">
+      <button
+        v-if="memberMode"
+        :class="['primary', { active: view === 'cardKeys' }]"
+        type="button"
+        @click="emit('view', 'cardKeys')"
+      >
         <SvgIcon type="mdi" :path="mdiTicketConfirmationOutline" :size="20" />卡密
       </button>
 

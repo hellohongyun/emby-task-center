@@ -1,12 +1,12 @@
 import { effectScope } from "vue";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { useTasks } from "./useTasks";
+import { useAdminSession } from "./useAdminSession";
 
 const stops: Array<() => void> = [];
 function subject(fetchImpl: typeof fetch) {
   const scope = effectScope();
   stops.push(() => scope.stop());
-  return { api: scope.run(() => useTasks({ fetchImpl, autoLoad: false }))!, stop: () => scope.stop() };
+  return { api: scope.run(() => useAdminSession({ fetchImpl, autoLoad: false }))!, stop: () => scope.stop() };
 }
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -53,7 +53,7 @@ describe("admin auth request lifecycle", () => {
     expect(api.error.value).toContain("退出请求未完成");
   });
 
-  it("does not load tasks for a login arriving after logout", async () => {
+  it("does not check a session for a login arriving after logout", async () => {
     const old = deferred<Response>();
     const fetchImpl = vi
       .fn()
@@ -65,11 +65,11 @@ describe("admin auth request lifecycle", () => {
     await api.logout();
     old.resolve(new Response(null, { status: 204 }));
     expect(await login).toBe(false);
-    expect(fetchImpl.mock.calls.map(([url]) => url)).not.toContain("/api/tasks");
+    expect(fetchImpl.mock.calls.map(([url]) => url)).not.toContain("/api/auth/session");
     expect(api.authRequired.value).toBe(true);
   });
 
-  it("does not reload or restart polling after disposal", async () => {
+  it("does not check a session after disposal", async () => {
     const old = deferred<Response>();
     const fetchImpl = vi.fn().mockReturnValue(old.promise);
     const { api, stop } = subject(fetchImpl);
@@ -81,15 +81,12 @@ describe("admin auth request lifecycle", () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
-  it("ignores explicit task refresh and polling requests after scope disposal", async () => {
-    vi.useFakeTimers();
-    const fetchImpl = vi.fn().mockResolvedValue(Response.json({ tasks: [] }));
+  it("ignores explicit session checks after scope disposal", async () => {
+    const fetchImpl = vi.fn();
     const { api, stop } = subject(fetchImpl);
     stop();
     await api.load();
-    api.startAutoRefresh(1000);
     api.requireAuth();
-    await vi.advanceTimersByTimeAsync(30_000);
     expect(fetchImpl).not.toHaveBeenCalled();
     expect(api.authRequired.value).toBe(false);
   });
@@ -115,7 +112,7 @@ describe("admin auth request lifecycle", () => {
       .fn()
       .mockImplementationOnce(() => old.promise)
       .mockResolvedValueOnce(new Response(null, { status: 204 }))
-      .mockResolvedValueOnce(Response.json({ tasks: [] }));
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
     const { api } = subject(fetchImpl);
     const logout = api.logout();
     expect(api.logout()).toBe(logout);
@@ -125,8 +122,27 @@ describe("admin auth request lifecycle", () => {
     old.resolve(new Response(null, { status: 204 }));
     await logout;
     expect(await login).toBe(true);
-    expect(fetchImpl.mock.calls.map(([url]) => url)).toEqual(["/api/auth/logout", "/api/auth/login", "/api/tasks"]);
+    expect(fetchImpl.mock.calls.map(([url]) => url)).toEqual([
+      "/api/auth/logout",
+      "/api/auth/login",
+      "/api/auth/session",
+    ]);
     expect(api.authRequired.value).toBe(false);
+  });
+
+  it("ignores an older unauthorized session check after the next check succeeds", async () => {
+    const old = deferred<Response>();
+    const fetchImpl = vi
+      .fn()
+      .mockReturnValueOnce(old.promise)
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    const { api } = subject(fetchImpl);
+    const first = api.load();
+    await api.load();
+    old.resolve(new Response(null, { status: 401 }));
+    await first;
+    expect(api.authRequired.value).toBe(false);
+    expect(api.authChecking.value).toBe(false);
   });
 
   it.each([401, 503])("distinguishes HTTP %s from lockouts and network failures", async (status) => {

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/vue";
+import { fireEvent, render, screen } from "@testing-library/vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App.vue";
@@ -23,29 +23,40 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("App service state", () => {
-  it("shows a retryable error when the task service responds but fails", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 503 })));
-    // 旧版把视图存在 localStorage：进入 /login 时会把它迁移到 URL（兼容路径保持不变）。
-    window.localStorage.setItem("emby-task-center.ui", JSON.stringify({ view: "tasks", filter: "all" }));
-
+  it("retries the independent admin session check before showing management views", async () => {
+    const fetchImpl = vi.fn(async (url: string) => {
+      if (url === "/api/auth/session") return new Response(null, { status: 204 });
+      if (url === "/api/access-mode") return Response.json({ mode: "member" });
+      return Response.json({});
+    });
+    fetchImpl.mockResolvedValueOnce(new Response(null, { status: 503 }));
+    vi.stubGlobal("fetch", fetchImpl);
     await renderApp();
 
-    expect((await screen.findByText("服务异常")).closest("[role='status']")).toHaveTextContent(
-      "任务服务暂时不可用，请稍后重试。",
+    expect(await screen.findByText("无法验证管理员会话，请重试。")).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "主导航" })).not.toBeInTheDocument();
+    await fireEvent.click(screen.getByRole("button", { name: "重新连接" }));
+    expect(await screen.findByRole("heading", { name: "数据总览" })).toBeInTheDocument();
+    expect(fetchImpl).toHaveBeenNthCalledWith(
+      2,
+      "/api/auth/session",
+      expect.objectContaining({ credentials: "include" }),
     );
-    expect(screen.getByRole("button", { name: "重新连接" })).toBeInTheDocument();
   });
 
   it("routes an explicit view URL directly to that view", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 503 })));
-    window.localStorage.setItem("emby-task-center.ui", JSON.stringify({ view: "home", filter: "all" }));
+    const fetchImpl = vi.fn(async (url: string) => {
+      if (url === "/api/auth/session") return new Response(null, { status: 204 });
+      if (url === "/api/access-mode") return Response.json({ mode: "member" });
+      if (url === "/api/system/status") return Response.json({ rootCount: 3, serverTimezone: "Asia/Shanghai" });
+      return Response.json({});
+    });
+    vi.stubGlobal("fetch", fetchImpl);
+    await renderApp("/login/system");
 
-    // URL 带视图时以 URL 为准，localStorage 不再覆盖它。
-    await renderApp("/login/tasks");
-
-    expect((await screen.findByText("服务异常")).closest("[role='status']")).toHaveTextContent(
-      "任务服务暂时不可用，请稍后重试。",
-    );
+    expect(await screen.findByRole("heading", { name: "系统状态" })).toBeInTheDocument();
+    expect(await screen.findByText("Asia/Shanghai")).toBeInTheDocument();
+    expect(fetchImpl).toHaveBeenCalledWith("/api/system/status", expect.objectContaining({ credentials: "include" }));
   });
 });
 
@@ -56,7 +67,7 @@ describe("App auth gate", () => {
     await renderApp();
 
     expect(screen.getByText("正在验证会话…")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "发布任务" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "主导航" })).not.toBeInTheDocument();
   });
 
   it("shows the login gate instead of the app shell when the session is invalid", async () => {
@@ -68,7 +79,7 @@ describe("App auth gate", () => {
     await renderApp();
 
     expect(await screen.findByLabelText("管理员口令")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "发布任务" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "主导航" })).not.toBeInTheDocument();
   });
 
   it("shows the lock screen with countdown when the server reports a lockout", async () => {

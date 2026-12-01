@@ -21,10 +21,13 @@ import AnnouncementModal from "./AnnouncementModal.vue";
 import AppVersion from "./AppVersion.vue";
 import { memberStatusText, usePublicNavigation } from "../composables/usePublicNavigation";
 import { usePortalSession } from "../composables/usePortalSession";
+import { provideAccessMode } from "../composables/useAccessMode";
 
 const Share115Workspace = defineAsyncComponent(() => import("./Share115Workspace.vue"));
 const PublicVirtualLibraries = defineAsyncComponent(() => import("./PublicVirtualLibraries.vue"));
-const s = usePortalSession();
+const access = provideAccessMode();
+const { memberMode } = access;
+const s = usePortalSession(memberMode);
 
 const navItems = [
   { value: "home", label: "首页", icon: mdiHome },
@@ -42,8 +45,10 @@ const { view, searchQuery, libraryQuery, sessionSummary, navigateTo, submitSearc
 const visibleNavItems = computed(() => navItems.filter((item) => s.contentAllowed.value || item.value === "profile"));
 let refreshTimer: ReturnType<typeof setInterval> | undefined;
 onMounted(async () => {
+  void access.load();
   await s.loadMember();
   refreshTimer = setInterval(() => {
+    void access.load();
     if (s.loggedInEmail.value) void s.loadMember();
   }, 60_000);
 });
@@ -85,9 +90,13 @@ onBeforeUnmount(() => clearInterval(refreshTimer));
         </div>
 
         <div class="session">
-          <span class="session-chip" :class="s.memberStatus.value" :title="sessionSummary">
+          <span
+            class="session-chip"
+            :class="memberMode ? s.memberStatus.value : ''"
+            :title="memberMode ? sessionSummary : s.loggedInEmail.value"
+          >
             <b>{{ s.loggedInEmail.value }}</b>
-            <small>{{ memberStatusText(s.memberStatus.value) }}</small>
+            <small v-if="memberMode">{{ memberStatusText(s.memberStatus.value) }}</small>
           </span>
           <button type="button" class="logout" title="退出登录" @click="s.logout()">
             <SvgIcon type="mdi" :path="mdiLogout" :size="15" />

@@ -85,7 +85,11 @@ export interface EmbyUserService {
   createUser(input: { name: string; password?: string; isAdmin?: boolean }): Promise<{ id: string; name: string }>;
   setPassword(userId: string, password: string): Promise<void>;
   setDisabled(userId: string, disabled: boolean): Promise<void>;
-  applyPolicy(userId: string, policy: EmbyUserPolicy): Promise<void>;
+  applyPolicy(
+    userId: string,
+    policy: EmbyUserPolicy,
+    canApply?: (current: EmbyUserPolicy) => boolean,
+  ): Promise<EmbyUserPolicy | null>;
   deleteUser(userId: string): Promise<void>;
   listSessions(): Promise<EmbySessionViewModel[]>;
   endSession(sessionId: string): Promise<void>;
@@ -217,10 +221,13 @@ export function createEmbyUserService(client: EmbyClient | undefined): EmbyUserS
         translate(error);
       }
     },
-    async applyPolicy(userId, policy) {
+    async applyPolicy(userId, policy, canApply) {
       try {
         const emby = manager();
-        await emby.updateUserPolicy(userId, { ...(await readPolicy(emby, userId)), ...policy });
+        const current = await readPolicy(emby, userId);
+        if (canApply && !canApply(current)) return null;
+        await emby.updateUserPolicy(userId, { ...current, ...policy });
+        return current;
       } catch (error) {
         translate(error);
       }

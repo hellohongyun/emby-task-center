@@ -1,4 +1,5 @@
 import { computed } from "vue";
+import { useAccessMode } from "./useAccessMode";
 import { activateWithCard, verifyRegistration } from "./portal-card-activation";
 import { portalAccessError } from "./portal-access";
 import {
@@ -44,7 +45,7 @@ export type {
   SendCodeResult,
 } from "./portal-member";
 
-export function usePortalSession() {
+export function usePortalSession(memberMode = useAccessMode().memberMode) {
   /** 用 Cookie 恢复会话并刷新会员摘要（未登录返回 false，不报错）。 */
   async function loadMember(): Promise<boolean> {
     const started = sessionGeneration();
@@ -234,14 +235,17 @@ export function usePortalSession() {
   const contentAllowed = computed(
     () =>
       Boolean(loggedInEmail.value) &&
-      explicitContentAccess.value !== false &&
-      memberStatus.value !== "expired" &&
-      !memberConcurrency.value?.disabled &&
-      !memberUnfreeze.value?.frozen &&
-      !["membership_expired", "member_frozen"].includes(portalAccessError.value),
+      (memberMode.value
+        ? explicitContentAccess.value !== false &&
+          memberStatus.value !== "expired" &&
+          !memberConcurrency.value?.disabled &&
+          !memberUnfreeze.value?.frozen &&
+          !["membership_expired", "member_frozen"].includes(portalAccessError.value)
+        : explicitContentAccess.value === true),
   );
 
   return {
+    memberMode,
     contentAllowed,
     email,
     loggedInEmail,

@@ -42,14 +42,7 @@ const CONFIG_VARS = [
   "SMTP_PASSWORD",
   "SMTP_FROM_NAME",
   "SMTP_FROM_ADDRESS",
-  "PANSOU_BASE_URL",
-  "PANSOU_SEARCH_SRC",
-  "PANSOU_ENABLED_PLATFORMS",
-  "PANSOU_TIMEOUT_MS",
-  "PANSOU_MAGNET_TARGET",
   "TGTO_DRIVE_BASE_URL",
-  "TGTO_DRIVE_USERNAME",
-  "TGTO_DRIVE_PASSWORD",
   "TGTO_BOT_USERNAME",
   "TGTO_INGEST_SOURCE",
   "TGTO_INGEST_DRY_RUN",
@@ -62,11 +55,8 @@ const CONFIG_VARS = [
   "LIBRARY_SCAN_MODE",
   "LIBRARY_SCAN_INTERVAL_MINUTES",
   "LIBRARY_IDLE_SCAN_INTERVAL_MINUTES",
-  "AIR_PROGRESS_REFRESH_INTERVAL_MINUTES",
-  "MOVIE_TASK_RETENTION_HOURS",
   "LOG_RETENTION_DAYS",
   "LOG_MAX_ROWS",
-  "REDIS_URL",
   // 已删除的旧子系统配置 + 旧共享口令模型
   "SHARED_PASSWORD",
   "SESSION_SECRET",
@@ -157,6 +147,18 @@ try {
 
   const authenticated = await fetch(`${baseUrl}/api/logs`, { headers: { cookie } });
   record("带会话 cookie 可访问受保护接口", authenticated.status === 200, `status=${authenticated.status}`);
+
+  const [guestSession, adminSession, retiredTasks] = await Promise.all([
+    fetch(`${baseUrl}/api/auth/session`),
+    fetch(`${baseUrl}/api/auth/session`, { headers: { cookie } }),
+    fetch(`${baseUrl}/api/tasks`, { headers: { cookie } }),
+  ]);
+  record(
+    "管理后台通过独立接口确认会话",
+    guestSession.status === 401 && adminSession.status === 204,
+    `guest=${guestSession.status} admin=${adminSession.status}`,
+  );
+  record("原任务接口已下线", retiredTasks.status === 404, `status=${retiredTasks.status}`);
 
   record("启动日志确认设置已初始化", output.includes("settings_initialised"), "查找 settings_initialised 事件");
   record(

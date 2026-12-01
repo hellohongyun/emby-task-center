@@ -250,14 +250,9 @@ export interface EmbyClient {
     onPage?: EmbyPageProgress;
   }): Promise<EmbyLibraryItem[]>;
   /**
-   * 删除一个 Emby 条目（Emby 官方的 `DELETE /Items/{Id}`：「Deletes an item from the library and file system」）。
-   * 剧集删除会按 Emby 侧策略联动片源清理 —— 缺集总览的"删除该影片"走这里。
-   */
-  deleteItem?(itemId: string): Promise<void>;
-  /**
-   * 某剧集已在 Emby 的集索引（电影返回空）；用于缺集计算。
+   * 某剧集已在 Emby 的集索引（电影返回空），用于同步库存。
    * 带每集自己的 Emby Id 与集名：同一剧集里可能存在重复集号（真实库里「超级飞侠大百科」第 20 季第 19 集有 17 条），
-   * 只有集 Id 能唯一标识一条；集名用于缺集的"换号存在"兜底判定。
+   * 只有集 Id 能唯一标识一条。
    */
   listItemEpisodes?(seriesId: string): Promise<
     Array<{
@@ -268,13 +263,10 @@ export interface EmbyClient {
       /** Inclusive end of a combined episode file; absent for ordinary single episodes. */
       episodeNumberEnd?: number | null;
       name: string | null;
+      premiereDate?: string | null;
+      durationSeconds?: number | null;
     }>
   >;
-  /**
-   * 某剧集的季列表（带季的 Emby Id）：缺集总览的「在 Emby 查看」按季跳转需要它。
-   * Emby 里同一季可能出现多个条目（重复入库），调用方自行按季号取第一个。
-   */
-  listSeasons?(seriesId: string): Promise<Array<{ id: string; seasonNumber: number | null; name: string }>>;
   /**
    * 让 Emby 立刻扫描媒体库（入库后调用）。
    * 不做这一步，Emby 只能等它自己的扫描周期，"已入库"状态就要靠轮询，窗口期可能很长。
@@ -582,30 +574,6 @@ export function createEmbyClient(options: {
       });
     },
     ...createEmbyLibraryReader((params) => get("/Items", params)),
-    deleteItem: async (itemId) => {
-      await request("DELETE", `/Items/${encodeURIComponent(itemId)}`);
-    },
-    listSeasons: async (seriesId) => {
-      const body = (await get(
-        "/Items",
-        new URLSearchParams({
-          ParentId: seriesId,
-          IncludeItemTypes: "Season",
-          Recursive: "false",
-          Fields: "IndexNumber",
-        }),
-      )) as { Items?: Array<{ Id?: unknown; Name?: unknown; IndexNumber?: number }> };
-      return (body.Items ?? []).flatMap((season) => {
-        if (typeof season.Id !== "string" || !season.Id) return [];
-        return [
-          {
-            id: season.Id,
-            seasonNumber: Number.isInteger(season.IndexNumber) ? season.IndexNumber! : null,
-            name: typeof season.Name === "string" ? season.Name : "",
-          },
-        ];
-      });
-    },
     refreshLibrary: async () => {
       const { baseUrl, apiKey } = credentials();
       if (!baseUrl || !apiKey) return false;

@@ -138,7 +138,7 @@ describe("duplicate works in Emby", () => {
     const { items, complete } = await createEmbyScan(emby)("emby:112667");
     expect(complete).toBe(true);
 
-    // 共享的 E9/E10 只算一次；重复条目里的新集 E11/E12 必须被收进来（否则缺集总览会误报）。
+    // 共享的 E9/E10 只算一次；重复条目里的新集 E11/E12 也要收进库存。
     expect(items.map((item) => item.relativePath)).toEqual([
       "中餐厅/Season 10/EP09 [e1].strm",
       "中餐厅/Season 10/EP10 [e2].strm",

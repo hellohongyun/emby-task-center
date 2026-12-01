@@ -94,10 +94,14 @@ export function usePublicLoginFlow() {
     try {
       const entry = await s.checkEntry(address);
       if (!entry) return;
-      expired.value = entry.expired;
+      if (!s.memberMode.value && !entry.registered) {
+        s.error.value = "此邮箱尚未同步到门户，请联系管理员。";
+        return;
+      }
+      expired.value = s.memberMode.value && entry.expired;
       groupNumber.value = entry.groupInvite?.groupNumber ?? "";
       groupInviteNotice.value = entry.groupInvite?.notice ?? null;
-      step.value = entry.needsCard ? "register" : "login";
+      step.value = s.memberMode.value && entry.needsCard ? "register" : "login";
     } finally {
       booting.value = false;
     }
@@ -220,8 +224,15 @@ export function usePublicLoginFlow() {
     step.value = "register";
   }
 
+  watch(s.memberMode, () => backToEmail());
+
   const title = () =>
-    ({ email: "登录 / 开通会员", login: "验证邮箱", register: "用卡密开通会员", profile: "确认会员资料" })[step.value];
+    ({
+      email: s.memberMode.value ? "登录 / 开通会员" : "登录门户",
+      login: "验证邮箱",
+      register: "用卡密开通会员",
+      profile: "确认会员资料",
+    })[step.value];
   const sendLabel = () =>
     sendingCode.value ? "发送中…" : cooldown.value > 0 ? `${cooldown.value}s` : sent.value ? "重新发送" : "发送验证码";
 

@@ -238,10 +238,10 @@ function submitSearch() {
 
     <!-- 与我相关：登录后展示会员摘要 -->
     <section v-if="s.loggedInEmail.value" class="my-zone">
-      <div class="my-card" :class="s.memberStatus.value">
+      <div class="my-card" :class="s.memberMode.value ? s.memberStatus.value : ''">
         <div class="my-main">
           <b>欢迎回来，{{ s.loggedInEmail.value }}</b>
-          <span class="my-meta"
+          <span v-if="s.memberMode.value" class="my-meta"
             >会员：<em>{{ memberStatusText(s.memberStatus.value) }}</em> · 到期：{{ s.memberExpiryText.value
             }}<small v-if="s.memberExpiryNote.value">（{{ s.memberExpiryNote.value }}）</small></span
           >

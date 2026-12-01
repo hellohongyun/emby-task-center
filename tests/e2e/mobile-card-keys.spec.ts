@@ -34,7 +34,7 @@ async function login(page: Page, mobile: boolean) {
   await page.goto(`${application.baseURL}/login/library`);
   await page.getByLabel("管理员账号").fill("admin");
   await page.getByLabel("管理员口令").fill("admin123");
-  await page.getByRole("button", { name: "进入任务中心" }).click();
+  await page.getByRole("button", { name: "进入管理后台" }).click();
   await expect(page.locator(".app-shell")).toBeVisible();
   if (mobile) {
     await page.getByRole("navigation", { name: "移动导航" }).getByRole("button", { name: "更多菜单" }).click();

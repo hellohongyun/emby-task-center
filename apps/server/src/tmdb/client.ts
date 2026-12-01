@@ -1,5 +1,5 @@
 import { createTmdbRequest } from "./request";
-import { parseEpisodeMetadata, parseSeasonMetadata } from "./episode-metadata";
+import { parseSeasonMetadata } from "./episode-metadata";
 
 export type TmdbFetch = typeof fetch;
 export type TmdbMediaType = "movie" | "tv";
@@ -8,13 +8,6 @@ export interface TmdbSeason {
   seasonNumber: number;
   name: string | null;
   episodeCount: number;
-  airDate: string | null;
-}
-
-/** 分集级信息：缺集总览要显示「S05E18 · 三年之约」就必须拿到集名。 */
-export interface TmdbEpisode {
-  episodeNumber: number;
-  name: string | null;
   airDate: string | null;
 }
 
@@ -29,7 +22,7 @@ export interface TmdbMedia {
   overview: string;
   posterUrl: string | null;
   backdropUrl: string | null;
-  /** tv 总集数与季列表（创建任务时选季/展示用）。 */
+  /** 剧集总集数与季列表。 */
   totalEpisodes?: number | null;
   seasons?: TmdbSeason[];
   /** tv 已播集数（整剧聚合；搜索时并发补算）。 */
@@ -51,30 +44,7 @@ export interface TmdbMedia {
 export interface TmdbClient {
   search(query: string): Promise<TmdbMedia[]>;
   details(type: TmdbMediaType, id: number): Promise<TmdbMedia>;
-  seasonProgress(tvId: number, seasonNumber: number, now?: Date, graceHours?: number): Promise<TmdbSeasonProgress>;
-  seasonEpisodes(tvId: number, seasonNumber: number): Promise<TmdbEpisode[]>;
-  airedEpisodeCount(tvId: number, now?: Date): Promise<number>;
-}
-
-/** "YYYY-MM-DD" → 当天本地 00:00 的时间戳（TMDB 只给日期，没有时刻，一律按本地日历日算）。 */
-export function localDateMs(isoDate: string): number | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate);
-  if (!match) return null;
-  const [, year, month, day] = match;
-  return new Date(Number(year), Number(month) - 1, Number(day)).getTime();
-}
-
-/**
- * 这一集是否已经"播够了、该入库了"——播出的当天 00:00 + 宽限期之前，都还不算缺集。
- *
- * 默认 24 小时 = 次日 0 点起算：当天 18 点更新、20 点入库的集，白天不会被报成缺集；
- * 次日仍未入库就正常落进缺集清单，所以不会漏报。宽限期 0 = 旧口径（当天即算）。
- */
-export function isEpisodeAiredEnough(airDate: string, now: Date, graceHours: number): boolean {
-  const airedAt = localDateMs(airDate);
-  if (airedAt === null) return false;
-  const graceMs = Math.max(0, graceHours) * 60 * 60 * 1_000;
-  return airedAt + graceMs <= now.getTime();
+  seasonProgress(tvId: number, seasonNumber: number, now?: Date): Promise<TmdbSeasonProgress>;
 }
 
 export interface TmdbSeasonProgress {
@@ -83,16 +53,6 @@ export interface TmdbSeasonProgress {
   totalEpisodes: number;
   lastAirDate: string | null;
   nextAirDate: string | null;
-  /**
-   * 已播出、但仍在"等待入库"宽限期内的集数（默认口径 = 当天播出、次日 0 点前）——界面标「今日更新」。
-   *
-   * 为什么需要它：TMDB 的 air_date 只有日期、没有时刻，"今天 18 点更新"从当天 00:00 起就算已播，
-   * 而片源要到晚上才入库，白天按 `airedEpisodes` 比对就会把这一集误报成缺集（8 点看到"缺集"）。
-   * 宽限期由设置项 `library.missingGraceHours` 决定；`graceHours = 0` 时恒为 0（旧口径）。
-   *
-   * 可选：老测试替身/老实现可能没有这个字段，消费方一律按 0 处理。
-   */
-  pendingEpisodes?: number;
 }
 
 export interface TmdbClientOptions {
@@ -107,12 +67,7 @@ export function createTmdbClient(options: TmdbClientOptions): TmdbClient {
   const request = createTmdbRequest(options);
   const imageBaseUrl = options.imageBaseUrl ?? "https://image.tmdb.org/t/p";
 
-  async function seasonProgress(
-    tvId: number,
-    seasonNumber: number,
-    now = new Date(),
-    graceHours = 0,
-  ): Promise<TmdbSeasonProgress> {
+  async function seasonProgress(tvId: number, seasonNumber: number, now = new Date()): Promise<TmdbSeasonProgress> {
     const payload = await request(`/tv/${tvId}/season/${seasonNumber}`, new URLSearchParams({ language: "zh-CN" }));
     if (!isRecord(payload) || !Array.isArray(payload.episodes)) {
       throw new Error("TMDB returned invalid season data.");
@@ -130,32 +85,7 @@ export function createTmdbClient(options: TmdbClientOptions): TmdbClient {
       totalEpisodes: payload.episodes.length,
       lastAirDate: aired.at(-1) ?? null,
       nextAirDate: upcoming[0] ?? null,
-      pendingEpisodes: aired.filter((date) => !isEpisodeAiredEnough(date, now, graceHours)).length,
     };
-  }
-
-  /**
-   * 缺集总览的集名来源：和 seasonProgress 打同一个接口，但保留 episode_number/name。
-   * 非法分集使整季读取失败，避免静默丢集后发布不完整的缺集结果；name 可能为空。
-   */
-  async function seasonEpisodes(tvId: number, seasonNumber: number): Promise<TmdbEpisode[]> {
-    const payload = await request(`/tv/${tvId}/season/${seasonNumber}`, new URLSearchParams({ language: "zh-CN" }));
-    return parseEpisodeMetadata(payload);
-  }
-
-  async function airedEpisodeCount(tvId: number, now = new Date()): Promise<number> {
-    const payload = await request(`/tv/${tvId}`, new URLSearchParams({ language: "zh-CN" }));
-    const seasonCount =
-      isRecord(payload) && Number.isInteger(payload.number_of_seasons) ? (payload.number_of_seasons as number) : 0;
-    let aired = 0;
-    for (let seasonNumber = 1; seasonNumber <= seasonCount; seasonNumber += 1) {
-      try {
-        aired += (await seasonProgress(tvId, seasonNumber, now)).airedEpisodes;
-      } catch {
-        // Skip seasons whose data is missing or malformed.
-      }
-    }
-    return aired;
   }
 
   async function mapWithLimit<T, R>(items: T[], limit: number, worker: (item: T) => Promise<R>): Promise<R[]> {
@@ -241,8 +171,6 @@ export function createTmdbClient(options: TmdbClientOptions): TmdbClient {
       return normalized;
     },
     seasonProgress,
-    seasonEpisodes,
-    airedEpisodeCount,
   };
 }
 

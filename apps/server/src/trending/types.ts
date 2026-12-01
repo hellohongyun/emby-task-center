@@ -67,9 +67,3 @@ export interface TrendingResult {
   /** 所选来源正在后台刷新；快照读取不会等待它。 */
   refreshing?: boolean;
 }
-
-/** 缓存存储接口：Redis 生产用、内存测试/兜底用。 */
-export interface CacheStore {
-  get<T>(key: string): Promise<T | null>;
-  set<T>(key: string, value: T, ttlMs: number): Promise<void>;
-}

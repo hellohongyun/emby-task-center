@@ -3,12 +3,13 @@ import { describe, expect, it } from "vitest";
 import MobileNav from "./MobileNav.vue";
 
 describe("MobileNav", () => {
-  it("routes tasks and library without the removed filter or publish buttons", async () => {
+  it("routes to the dashboard and library", async () => {
     const view = render(MobileNav);
-    await fireEvent.click(screen.getByRole("button", { name: "任务", hidden: true }));
+    await fireEvent.click(screen.getByRole("button", { name: "总览", hidden: true }));
     await fireEvent.click(screen.getByRole("button", { name: "媒体库", hidden: true }));
-    expect(view.emitted().view).toEqual([["tasks"], ["library"]]);
-    // 底栏的「追更」筛选与「发布任务」都已删除（筛选移到看板内部，发布链路整条不存在）
+    expect(view.emitted().view).toEqual([["home"], ["library"]]);
+    expect(screen.queryByRole("button", { name: "任务", hidden: true })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "缺集", hidden: true })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "追更", hidden: true })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "发布任务", hidden: true })).not.toBeInTheDocument();
   });
@@ -18,6 +19,7 @@ describe("MobileNav", () => {
     await fireEvent.click(screen.getByRole("button", { name: "更多菜单", hidden: true }));
 
     for (const [name, key] of [
+      ["腾讯视频", "tencentVideo"],
       ["系统状态", "system"],
       ["系统设置", "config"],
     ] as const) {

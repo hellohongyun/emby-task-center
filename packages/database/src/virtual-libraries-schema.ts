@@ -1,4 +1,4 @@
-import { blob, index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { blob, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const virtualLibraries = sqliteTable(
   "virtual_libraries",
@@ -13,10 +13,20 @@ export const virtualLibraries = sqliteTable(
       .notNull()
       .default("mixed"),
     sortOrder: integer("sort_order").notNull().default(0),
+    /** local＝用户/管理员手选成员；tencent＝腾讯榜单系统库，成员由后台自动维护。 */
+    source: text("source", { enum: ["local", "tencent"] })
+      .notNull()
+      .default("local"),
+    /** 系统库的稳定业务键（如 tencent:hot）；手选库为 null。 */
+    sourceKey: text("source_key"),
+    description: text("description"),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
   },
-  (table) => [index("virtual_libraries_owner_idx").on(table.ownerMemberId)],
+  (table) => [
+    index("virtual_libraries_owner_idx").on(table.ownerMemberId),
+    uniqueIndex("virtual_libraries_source_key_idx").on(table.sourceKey),
+  ],
 );
 
 export const virtualLibraryItems = sqliteTable(

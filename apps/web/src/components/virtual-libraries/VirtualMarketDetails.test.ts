@@ -117,6 +117,10 @@ describe("market library preview", () => {
     expect(view.container.querySelector(".member-avatar")).toHaveTextContent("管");
     await view.rerender({ library: { ...library, authorAvatarUrl: null, source: "tgtodrive" } });
     expect(view.container.querySelector(".member-avatar")).toHaveTextContent("系");
+    await view.rerender({
+      library: { ...library, authorAvatarUrl: null, source: "tencent", authorName: "腾讯视频" },
+    });
+    expect(view.container.querySelector(".member-avatar")).toHaveTextContent("腾");
   });
 
   it.each([

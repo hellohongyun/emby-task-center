@@ -22,8 +22,6 @@ describe("runtime shutdown during a pending watchdog tick", () => {
     writeSettings(database.db, { "concurrencyPolicy.interruptStreams": true });
     const settings = readSettings(database.db, {}).values;
     settings["library.scanIntervalMinutes"] = 0;
-    settings["library.airProgressRefreshMinutes"] = 0;
-    settings["library.missingEpisodeScanIntervalMinutes"] = 0;
     vi.useFakeTimers();
     let resolve!: (value: unknown) => void;
     let reject!: (error: Error) => void;
@@ -44,12 +42,7 @@ describe("runtime shutdown during a pending watchdog tick", () => {
       emby: { configured: false } as RuntimeDeps["emby"],
       email: { retryPending: vi.fn(async () => undefined) } as unknown as RuntimeDeps["email"],
       trending: { stop: vi.fn() } as unknown as RuntimeDeps["trending"],
-      missingEpisodeScanner: {
-        run: vi.fn(async () => undefined),
-        status: () => ({ missingShows: 0, missingEpisodes: 0 }),
-      } as unknown as RuntimeDeps["missingEpisodeScanner"],
       embyEnabled: true,
-      movieTaskRetentionHours: 0,
       onShutdown: [shutdown],
     });
     await vi.advanceTimersByTimeAsync(1_000);

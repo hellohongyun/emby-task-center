@@ -72,6 +72,7 @@ export function sanitizeItem(item: ScannedMediaItem): ScannedMediaItem {
   return {
     relativePath: item.relativePath,
     ...(item.embyItemId ? { embyItemId: item.embyItemId } : {}),
+    ...(item.embySeriesId ? { embySeriesId: item.embySeriesId } : {}),
     identity: {
       ...item.identity,
       episodeNumbers: [...item.identity.episodeNumbers],

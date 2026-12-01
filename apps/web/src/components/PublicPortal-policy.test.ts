@@ -40,14 +40,29 @@ beforeEach(() => {
 
 describe("portal member access policy", () => {
   it.each(["expired", "active"])("opens only profile for %s with denied content", async (status) => {
-    const fetchMock = vi.fn(async () => json(200, member(status, false)));
+    const fetchMock = vi.fn(async (url: string) =>
+      json(200, url === "/api/public/access-mode" ? { mode: "member" } : member(status, false)),
+    );
     vi.stubGlobal("fetch", fetchMock);
     mount();
     expect(await screen.findByText("资料和续费")).toBeInTheDocument();
     expect(screen.queryByText("影片内容")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "影视库" })).not.toBeInTheDocument();
     expect(screen.queryByPlaceholderText("搜影视库 / 影片…")).not.toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      "/api/public/access-mode",
+      "/api/public/subscriptions/member",
+    ]);
+  });
+
+  it("uses portal permission in user mode without displaying a legacy expiry status", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => json(200, url === "/api/public/access-mode" ? { mode: "user" } : member("expired"))),
+    );
+    mount();
+    expect(await screen.findByText("影片内容")).toBeInTheDocument();
+    expect(screen.queryByText("已过期")).not.toBeInTheDocument();
   });
 
   it.each(["membership_expired", "member_frozen"])("removes loaded content on %s", async (code) => {

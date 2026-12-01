@@ -133,7 +133,7 @@ onBeforeUnmount(() => clearInterval(pollTimer));
       <p v-if="loaded && !accepting" class="hint" role="status">
         {{
           admin
-            ? "当前暂不可提交转存。请在系统设置中配置 TgtoDrive OpenAPI 令牌并开启「115 自动转存」。"
+            ? "当前暂不可提交转存。请在系统设置填写 TgtoDrive 地址和 OpenAPI 令牌，并开启「115 自动转存」。"
             : "当前暂不可提交转存，仍可查看历史记录。"
         }}
       </p>

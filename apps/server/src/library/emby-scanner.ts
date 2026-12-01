@@ -1,7 +1,6 @@
 /**
  * 将 Emby 媒体库映射为 LibraryService 期望的 ScannedMediaItem[]。
- * 复用现有 service 的匹配/持久化/库存/缺集逻辑，实现「媒体库由 Emby 驱动
- * （取代本地 STRM 扫描）」。
+ * 复用媒体库服务的匹配和持久化逻辑更新库存。
  */
 
 import type { EmbyClient } from "../integrations/emby-client";
@@ -73,7 +72,7 @@ function movieItem(
   };
 }
 
-/** 剧集：每个 Ep 生成一个条目（Season 目录 / Eep 文件），供缺集/已存统计。 */
+/** 每个 Emby 剧集生成一个库存条目，并保留分季和集号。 */
 function seriesItems(
   name: string,
   itemId: string,
@@ -92,6 +91,7 @@ function seriesItems(
       {
         relativePath: `${base}/${base} [${itemId}].strm`,
         embyItemId: itemId,
+        embySeriesId: itemId,
         sourceTitleHint: name,
         sourceYearHint: meta.year,
         tmdbId: meta.tmdbId,
@@ -127,6 +127,7 @@ function seriesItems(
       },
       // 每集自己的 Emby Id 作为身份（同一剧集内允许重复集号）
       embyItemId: entry.id,
+      embySeriesId: itemId,
       sourceTitleHint: name,
       sourceYearHint: meta.year,
       tmdbId: meta.tmdbId,
@@ -178,7 +179,7 @@ export function createEmbyScan(emby: EmbyClient): (path: string, log?: WorkflowL
     // 否则同一集会产生相同合成路径（撞唯一键），或让库页把同一部剧显示 2~4 次、已存集数重复计数。
     //
     // 但重复条目**不能整条跳过**：新集有可能是以另一个条目入库的（真实数据：「中餐厅」9 月 13 日
-    // 新增的第 3 个条目里装着 S10E11/E12 的新集 Id），跳过会让库存永远少这几集，缺集总览就会误报。
+    // 新增的第 3 个条目里装着 S10E11/E12 的新集 Id），跳过会让库存一直少这几集。
     // 逐条目收集分集，按集 Id 与完整季集范围去重；同起始号、不同结束号仍保留其覆盖。
     const works = new Map<string, (typeof items)[number][]>();
     for (const item of items) {
@@ -210,7 +211,7 @@ export function createEmbyScan(emby: EmbyClient): (path: string, log?: WorkflowL
         continue;
       }
       // 同一部剧的多个条目：按集 Id + 完整季集范围去重；
-      // 共享的集只留一条，重复条目里的新集照常收进来（否则缺集总览会误报）。
+      // 共享的集只留一条，重复条目里的新集照常收进库存。
       const seenNumbers = new Set<string>();
       const episodes: Awaited<ReturnType<NonNullable<EmbyClient["listItemEpisodes"]>>> = [];
       for (const entry of entries) {

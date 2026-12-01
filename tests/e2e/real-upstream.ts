@@ -1,14 +1,11 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { createMissingFixtureHandler } from "./missing-fixture-data";
 
 /** Local Emby and TMDB HTTP fixtures; these are not real upstream services. */
 export async function startEmbyFixture(
   options: {
-    missingEpisodes?: boolean;
     handle?: (request: IncomingMessage, response: ServerResponse, url: URL, path: string) => boolean;
   } = {},
 ) {
-  const missingHandler = options.missingEpisodes ? createMissingFixtureHandler() : undefined;
   const hits: Array<{ method: string; path: string }> = [];
   const unexpected: string[] = [];
   const holds = new Map<string, { entered(): void; ready: Promise<void>; release(): void }>();
@@ -17,13 +14,6 @@ export async function startEmbyFixture(
     const path = url.pathname.replace(/^\/emby/, "");
     hits.push({ method: request.method ?? "GET", path });
     if (options.handle?.(request, response, url, path)) return;
-    const missingResult = missingHandler?.(url, request.method ?? "GET");
-    if (missingResult) {
-      response
-        .writeHead(missingResult.status ?? 200, { "content-type": "application/json" })
-        .end(missingResult.body === undefined ? undefined : JSON.stringify(missingResult.body));
-      return;
-    }
     let body: unknown;
     if (request.method !== "GET") {
       unexpected.push(`${request.method} ${path}`);

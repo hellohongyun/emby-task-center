@@ -4,22 +4,18 @@ import { pathToFileURL } from "node:url";
 import { buildSync } from "esbuild";
 
 /** Compile the actual database initializer for a separate process, avoiding Playwright's CJS transform. */
-export function seedTemporaryDatabase(
-  work: string,
-  databasePath: string,
-  environment: NodeJS.ProcessEnv,
-  missingEpisodes = false,
-) {
+export function seedTemporaryDatabase(work: string, databasePath: string, environment: NodeJS.ProcessEnv) {
   const outfile = join(work, "seed.cjs");
   buildSync({
     stdin: {
       resolveDir: resolve("."),
       contents: `import { createDatabase } from '@emby-task-center/database/client';
 import { trendingSourceConfigs } from '@emby-task-center/database/schema';
-import { seedMissingEpisodes } from './tests/e2e/missing-fixture-seed';
+import { sql } from 'drizzle-orm';
 const database = createDatabase(${JSON.stringify(databasePath)}, ${JSON.stringify(resolve("packages/database/drizzle"))});
 try {
-  if (${JSON.stringify(missingEpisodes)}) seedMissingEpisodes(database.db);
+  database.db.run(sql.raw(\`INSERT OR IGNORE INTO tencent_anime_settings(id, payload_json)
+    VALUES (1, '{"enabled":false,"boardIntervalMinutes":30,"detailIntervalMinutes":15,"graceMinutes":30}')\`));
   for (const source of ['tmdb', 'imdb', 'douban']) {
     database.db.insert(trendingSourceConfigs).values({ source, enabled: false, ttlMinutes: 60, refreshMinutes: 60, updatedAt: new Date().toISOString() }).run();
   }

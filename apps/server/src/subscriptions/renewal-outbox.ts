@@ -6,6 +6,7 @@ import type { EmailNotifier } from "../notifications/email-service";
 import { renderEmail } from "../notifications/email-template";
 import { readSetting } from "../settings/store";
 import { buildRenewalReceipt, type RenewalReceipt } from "./renewal-receipt";
+import { userMode } from "./account-mode";
 
 export type RenewalEmailStatus = "sent" | "pending" | "unchanged";
 const LEASE_MS = 120_000;
@@ -45,7 +46,7 @@ async function attemptRenewalReceipt(
 ): Promise<"sent" | "pending"> {
   const stored = database.select().from(renewalEmailOutbox).where(eq(renewalEmailOutbox.key, key)).get();
   if (stored?.sentAt) return "sent";
-  if (!stored || !email?.configured) return "pending";
+  if (!stored || !email?.configured || userMode(database)) return "pending";
   const timestamp = new Date().toISOString();
   const token = randomUUID();
   const claimed = database
@@ -132,7 +133,7 @@ export function retryRenewalReceipts(database: AppDatabase, email: EmailNotifier
   const running = rounds.get(database);
   if (running) return running;
   const task = (async () => {
-    if (!email.configured) return;
+    if (!email.configured || userMode(database)) return;
     const timestamp = new Date().toISOString();
     const due = database
       .select({ key: renewalEmailOutbox.key })

@@ -207,13 +207,21 @@ export function useAdminSubmissions(requireAuth: () => void) {
    * 手动同步：把 Emby 里还没绑定的账号收编成会员（用户名即邮箱，默认 15 天）。
    * 服务端启动时 + 每 10 分钟也会自动跑一次，这里用于"刚在 Emby 建完号想立刻看到"。
    */
-  async function syncEmbyAccounts(): Promise<{ linked: number; adopted: number; skipped: number } | null> {
+  async function syncEmbyAccounts(
+    previewToken?: string,
+  ): Promise<{ linked: number; adopted: number; skipped: number } | null> {
     try {
       const body = await request<{
         linked?: unknown[];
         adopted?: unknown[];
         skipped?: unknown[];
-      }>("/api/submission-users/sync-emby", { method: "POST" });
+      }>("/api/submission-users/sync-emby", {
+        method: "POST",
+        ...(previewToken && {
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ previewToken }),
+        }),
+      });
       await load();
       return {
         linked: body.linked?.length ?? 0,

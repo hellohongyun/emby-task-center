@@ -68,8 +68,6 @@ describe("emby user management API", () => {
         lastAirDate: null,
         nextAirDate: null,
       }),
-      airedEpisodeCount: async () => 1,
-      seasonEpisodes: async () => [],
     };
     const app = createApp({
       database: database.db,

@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -61,13 +61,18 @@ describe("legacy config migration (P1.4)", () => {
       .run();
   }
 
+  function seedLegacyResourcePlatforms() {
+    database.db.run(sql`CREATE TABLE pansou_platform_settings (
+      platform TEXT PRIMARY KEY, enabled INTEGER, sort INTEGER
+    )`);
+    database.db.run(sql`INSERT INTO pansou_platform_settings VALUES
+      ('115', 0, 10), ('magnet', 1, 20), ('123', 1, 30)`);
+  }
+
   it("imports every legacy row into the settings store", () => {
     seedLegacyTables();
     const { migrated } = migrateLegacyConfig(database.db);
-    // 7 条来自 2 张旧配置表（并发 5 + 邮件 1）；末条是 migrate.ts 播种的 pansou_platform_settings（P1.5 收编）。
-    // 邮件从 2 条变 1 条：「任务更新通知」整条链下线（2026-09），旧表的 taskUpdate 列不再有对应的设置键。
-    expect(migrated.length).toBe(7);
-    expect(migrated).toContain("pansou.enabledPlatforms");
+    expect(migrated.length).toBe(6);
     expect(migrated).toContain("concurrencyPolicy.adminEmail");
     expect(migrated).toContain("mail.membershipReminder");
 
@@ -75,12 +80,27 @@ describe("legacy config migration (P1.4)", () => {
     expect(values["concurrencyPolicy.remindAfterMinutes"]).toBe(7);
     expect(values["mail.membershipReminder"]).toBe(false);
     expect(sources["concurrencyPolicy.remindAfterMinutes"]).toBe("db");
+  });
 
-    // PanSou 平台开关：旧表的启用行被编码成数组；未启用的平台不在其中
-    const enabledPlatforms = values["pansou.enabledPlatforms"] as string[];
-    expect(Array.isArray(enabledPlatforms)).toBe(true);
-    expect(enabledPlatforms).toContain("magnet");
-    expect(sources["pansou.enabledPlatforms"]).toBe("db");
+  it("ignores retired search settings while preserving their historical rows", () => {
+    seedLegacyResourcePlatforms();
+    database.db
+      .insert(appSettings)
+      .values({
+        key: "pansou.enabledPlatforms",
+        value: JSON.stringify(["other"]),
+        updatedAt: new Date().toISOString(),
+        updatedBy: "admin",
+      })
+      .run();
+
+    expect(migrateLegacyConfig(database.db).migrated).not.toContain("tgto.resourcePlatforms");
+    expect(Object.keys(readSettings(database.db, {}).values)).not.toContain("pansou.enabledPlatforms");
+    expect(Object.keys(readSettings(database.db, {}).values)).not.toContain("tgto.resourcePlatforms");
+    expect(
+      database.db.select().from(appSettings).where(eq(appSettings.key, "pansou.enabledPlatforms")).get(),
+    ).toMatchObject({ value: '["other"]' });
+    expect(database.db.all(sql`SELECT platform FROM pansou_platform_settings`)).toHaveLength(3);
   });
 
   it("leaves the module adapters reading the migrated values", () => {
@@ -108,11 +128,9 @@ describe("legacy config migration (P1.4)", () => {
   });
 
   it("imports the migrate.ts-seeded rows and falls back to defaults for the rest", () => {
-    // migrate.ts 已为 mail_default_settings / pansou_platform_settings 种入默认行，它们同样会被导入；
-    // 其余空表则用注册表默认值。
     const { migrated } = migrateLegacyConfig(database.db);
-    // pansou 1 条 + 邮件 1 条（membershipReminder）；taskUpdate 已下线，不再有第三条
-    expect(migrated.length).toBe(2);
+    expect(migrated).toEqual(["mail.membershipReminder"]);
+    expect(database.db.get(sql`SELECT 1 FROM sqlite_master WHERE name = 'pansou_platform_settings'`)).toBeUndefined();
     expect(getConcurrencyPolicy(database.db).remindAfterMinutes).toBe(2);
     expect(readMailDefaults(database.db).membership_reminder).toBe(true);
     // 再次执行不再导入任何东西
@@ -132,7 +150,7 @@ describe("legacy config migration (P1.4)", () => {
 
   it("is idempotent and survives a second run", () => {
     seedLegacyTables();
-    expect(migrateLegacyConfig(database.db).migrated.length).toBe(7);
+    expect(migrateLegacyConfig(database.db).migrated.length).toBe(6);
     expect(migrateLegacyConfig(database.db).migrated).toEqual([]);
   });
 

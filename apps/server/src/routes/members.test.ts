@@ -50,8 +50,6 @@ describe("member (submission_users) admin API", () => {
         lastAirDate: null,
         nextAirDate: null,
       }),
-      airedEpisodeCount: async () => 1,
-      seasonEpisodes: async () => [],
     };
     mail = vi.fn().mockResolvedValue(undefined);
     const email: EmailNotifier = {

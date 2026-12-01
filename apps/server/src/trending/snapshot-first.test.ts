@@ -74,13 +74,12 @@ describe("trending reads local snapshots while refreshing in background", () => 
     vi.useRealTimers();
   });
 
-  function create(fetchImpl: typeof fetch, cache?: Parameters<typeof createTrendingService>[0]["cache"]) {
+  function create(fetchImpl: typeof fetch) {
     const service = createTrendingService({
       database: database.db,
       tmdbToken: "test",
       fetchImpl,
       now: () => clock,
-      cache,
     });
     service.updateSource("douban", { enabled: false });
     service.updateSource("imdb", { enabled: false });
@@ -176,16 +175,6 @@ describe("trending reads local snapshots while refreshing in background", () => 
     expect((await service.getSections()).sections).toEqual([]);
     service.updateSource("tmdb", { enabled: true });
     expect((await service.getSections(["tmdb_trending"])).sections[0]?.items[0]?.title).toBe("旧热榜");
-  });
-
-  it("does not wait for unavailable Redis reads or writes", async () => {
-    saveSnapshot(database.db, snapshot);
-    const cache = { get: vi.fn(() => new Promise<null>(() => {})), set: vi.fn(() => new Promise<void>(() => {})) };
-    const service = create(async () => freshResponse(), cache);
-    expect((await promptly(service.getSections())).sections[0]?.items[0]?.title).toBe("旧热榜");
-    await promptly(service.refresh());
-    expect((await promptly(service.getSections())).sections[0]?.items[0]?.title).toBe("新热榜");
-    expect(cache.get).not.toHaveBeenCalled();
   });
 
   it("does not repeatedly refresh a partially empty source after a successful batch", async () => {

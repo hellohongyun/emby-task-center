@@ -72,31 +72,10 @@ describe("EmbyClient library queries", () => {
     expect(String(secondUrl)).not.toContain("AnyProviderIdEquals");
   });
 
-  it("deletes an item through the official DELETE /Items/{Id} endpoint", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
-    vi.stubGlobal("fetch", fetchMock);
-    const client = createEmbyClient({ baseUrl, apiKey });
-
-    await client.deleteItem?.("s1");
-
-    const [url, init] = fetchMock.mock.calls[0]!;
-    expect(String(url)).toBe("https://emby.test/emby/Items/s1");
-    expect(init?.method).toBe("DELETE");
-    expect(new Headers(init?.headers).get("X-Emby-Token")).toBe(apiKey);
-  });
-
-  it("reads the server id and season item ids used by Emby jump links", async () => {
+  it("reads the server id and display information", async () => {
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce(jsonResponse({ Id: "server-1", ServerName: "天鸿影视", Version: "4.10.0.40" }))
-      .mockResolvedValueOnce(
-        jsonResponse({
-          Items: [
-            { Id: "s-3", Name: "第 3 季", IndexNumber: 3 },
-            { Id: "s-1", Name: "第 1 季", IndexNumber: 1 },
-          ],
-        }),
-      );
+      .mockResolvedValueOnce(jsonResponse({ Id: "server-1", ServerName: "天鸿影视", Version: "4.10.0.40" }));
     vi.stubGlobal("fetch", fetchMock);
     const client = createEmbyClient({ baseUrl, apiKey });
 
@@ -105,13 +84,6 @@ describe("EmbyClient library queries", () => {
       serverName: "天鸿影视",
       version: "4.10.0.40",
     });
-    await expect(client.listSeasons?.("series-1")).resolves.toEqual([
-      { id: "s-3", seasonNumber: 3, name: "第 3 季" },
-      { id: "s-1", seasonNumber: 1, name: "第 1 季" },
-    ]);
-    const url = String(fetchMock.mock.calls[1]![0]);
-    expect(url).toContain("IncludeItemTypes=Season");
-    expect(url).toContain("ParentId=series-1");
   });
 
   it("returns episode indexes for a series", async () => {
@@ -119,7 +91,14 @@ describe("EmbyClient library queries", () => {
       jsonResponse({
         TotalRecordCount: 3,
         Items: [
-          { Id: "ep-1", Name: "一触即发", IndexNumber: 1, ParentIndexNumber: 1 },
+          {
+            Id: "ep-1",
+            Name: "一触即发",
+            IndexNumber: 1,
+            ParentIndexNumber: 1,
+            PremiereDate: "2022-07-31T00:00:00.0000000Z",
+            RunTimeTicks: 1415 * 10_000_000,
+          },
           { Id: "ep-2", IndexNumber: 2, ParentIndexNumber: 1 },
           { Id: "ep-3", IndexNumber: 1, ParentIndexNumber: 2 },
         ],
@@ -129,12 +108,18 @@ describe("EmbyClient library queries", () => {
     const client = createEmbyClient({ baseUrl, apiKey });
 
     const episodes = await client.listItemEpisodes?.("s1");
-    // 每集带自己的 Emby Id 与集名：同剧集内重复集号（真实数据里存在）只能靠 Id 区分；
-    // 集名用于缺集的"换了编号但名字还在"兜底比对。
+    // 同一部剧里可能有重复集号，库存以每集自己的 Emby Id 区分。
     expect(episodes).toEqual([
-      { id: "ep-1", seasonNumber: 1, episodeNumber: 1, name: "一触即发" },
-      { id: "ep-2", seasonNumber: 1, episodeNumber: 2, name: null },
-      { id: "ep-3", seasonNumber: 2, episodeNumber: 1, name: null },
+      {
+        id: "ep-1",
+        seasonNumber: 1,
+        episodeNumber: 1,
+        name: "一触即发",
+        premiereDate: "2022-07-31T00:00:00.000Z",
+        durationSeconds: 1415,
+      },
+      { id: "ep-2", seasonNumber: 1, episodeNumber: 2, name: null, premiereDate: null, durationSeconds: null },
+      { id: "ep-3", seasonNumber: 2, episodeNumber: 1, name: null, premiereDate: null, durationSeconds: null },
     ]);
   });
 });

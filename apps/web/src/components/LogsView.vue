@@ -30,6 +30,7 @@ const viewport = ref<HTMLElement>();
 const expanded = ref<number>();
 const levelLabels: Record<LogLevel, string> = { info: "信息", warn: "警告", error: "错误" };
 const moduleLabels: Record<string, string> = {
+  "tencent-video": "腾讯视频",
   "qq-avatar": "QQ 头像同步",
   "member-registration": "会员注册",
   "library-scan": "媒体库扫描",
@@ -83,7 +84,7 @@ watch([level, source, module, query, runId], () => {
     <header class="logs-heading">
       <div>
         <h1 id="logs-title">系统日志</h1>
-        <p>查看后端任务步骤、接口调用及前端错误。</p>
+        <p>查看后台作业、接口调用及前端错误。</p>
       </div>
       <span class="live-state" :class="{ paused }" role="status">
         {{ paused ? "已暂停" : !following ? "浏览历史" : props.autoRefreshMs > 0 ? "实时更新" : "手动刷新" }}

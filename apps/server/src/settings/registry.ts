@@ -18,9 +18,6 @@ import { SITE_BRAND_NAME } from "@emby-task-center/contracts/site-brand";
 import { VIRTUAL_PROXY_SETTINGS } from "../virtual-libraries/proxy-setting-definitions";
 import { GROUP_REGISTRATION_NOTICE_SETTINGS } from "./group-registration-definitions";
 
-import { ALL_PLATFORMS, DEFAULT_ENABLED_PLATFORMS, PLATFORM_META } from "../pansou/pansou-filter";
-import { DEFAULT_PANSOU_BASE_URL, DEFAULT_PANSOU_SEARCH_SRC, DEFAULT_PANSOU_TIMEOUT_MS } from "../pansou/pansou-client";
-
 export type SettingGroup =
   | "admin"
   | "session"
@@ -30,14 +27,11 @@ export type SettingGroup =
   | "tmdb"
   | "emby"
   | "email"
-  | "pansou"
   | "tgto"
   | "library"
-  | "tasks"
   | "usage"
   | "logs"
-  | "ai"
-  | "cache";
+  | "ai";
 
 export const SETTING_GROUP_LABELS: Record<SettingGroup, string> = {
   admin: "管理员",
@@ -48,29 +42,17 @@ export const SETTING_GROUP_LABELS: Record<SettingGroup, string> = {
   tmdb: "TMDB",
   emby: "Emby",
   email: "邮件通知",
-  pansou: "PanSou 聚合搜索",
   tgto: "TgtoDrive",
   library: "媒体库",
-  tasks: "任务",
   usage: "会员使用记录",
   logs: "日志",
   ai: "AI 文案",
-  cache: "缓存",
 };
-
-/** 枚举/多选型设置的候选项（后台配置页据此渲染开关，而不是让用户手写逗号分隔字符串）。 */
-export interface SettingChoice {
-  value: string;
-  label: string;
-  help?: string;
-}
 
 export interface SettingDefinition {
   group: SettingGroup;
   label: string;
   help?: string;
-  /** 候选项：数组型渲染为多选开关，字符串型渲染为下拉。 */
-  choices?: ReadonlyArray<SettingChoice>;
   schema: z.ZodType;
   /** 密钥：接口只回掩码，日志必须脱敏。 */
   secret?: boolean;
@@ -379,13 +361,6 @@ export const SETTINGS = {
     secret: true,
     env: "EMBY_API_KEY",
   },
-  "emby.webUrl": {
-    group: "emby",
-    label: "Emby 网页地址（浏览器访问用）",
-    help: "缺集总览的「在 Emby 查看」用它拼跳转链接；请填写客户端可访问的 Emby 网页地址，留空时回退至 Emby 地址。",
-    schema: z.string().default(""),
-    env: "EMBY_WEB_URL",
-  },
   /* ------------------------------------------------------------- 邮件通知 */
   "email.host": { group: "email", label: "SMTP 服务器", schema: z.string().default(""), env: "SMTP_HOST" },
   "email.port": {
@@ -424,67 +399,18 @@ export const SETTINGS = {
     env: "SMTP_FROM_ADDRESS",
   },
 
-  /* ----------------------------------------------------------------- PanSou */
-  "pansou.baseUrl": {
-    group: "pansou",
-    label: "PanSou 地址",
-    help: "填写你部署或有权使用的 PanSou 服务地址；未配置时不发起搜索请求。",
-    schema: z.string().default(DEFAULT_PANSOU_BASE_URL),
-    env: "PANSOU_BASE_URL",
-  },
-  "pansou.searchSrc": {
-    group: "pansou",
-    label: "搜索源",
-    schema: z.string().default(DEFAULT_PANSOU_SEARCH_SRC),
-    env: "PANSOU_SEARCH_SRC",
-  },
-  "pansou.enabledPlatforms": {
-    group: "pansou",
-    label: "启用的网盘/磁力",
-    help: "未启用的平台不出现在筛选、不参与返回。这里是唯一真源：旧的平台开关表已在启动时一次性导入（导入后不再读取）。",
-    choices: ALL_PLATFORMS.map((platform) => ({
-      value: platform,
-      label: PLATFORM_META[platform].name,
-      help: PLATFORM_META[platform].displayType,
-    })),
-    schema: z.array(z.string()).default([...DEFAULT_ENABLED_PLATFORMS]),
-    env: "PANSOU_ENABLED_PLATFORMS",
-    parseEnv: (raw) =>
-      raw
-        .split(",")
-        .map((item) => item.trim())
-        .filter(Boolean),
-  },
-  "pansou.timeoutMs": {
-    group: "pansou",
-    label: "请求超时（毫秒）",
-    schema: integerSetting(DEFAULT_PANSOU_TIMEOUT_MS, { min: 1_000, max: 300_000 }),
-    env: "PANSOU_TIMEOUT_MS",
-  },
-
   /* --------------------------------------------------------------- TgtoDrive */
   "tgto.baseUrl": {
     group: "tgto",
     label: "TgtoDrive 地址",
+    help: "115 分享转存所用的 TgtoDrive 服务地址。",
     schema: z.string().default(""),
     env: "TGTO_DRIVE_BASE_URL",
-  },
-  "tgto.username": {
-    group: "tgto",
-    label: "TgtoDrive 用户名",
-    schema: z.string().default(""),
-    env: "TGTO_DRIVE_USERNAME",
-  },
-  "tgto.password": {
-    group: "tgto",
-    label: "TgtoDrive 密码",
-    schema: z.string().default(""),
-    secret: true,
-    env: "TGTO_DRIVE_PASSWORD",
   },
   "tgto.openApiToken": {
     group: "tgto",
     label: "TgtoDrive OpenAPI 令牌",
+    help: "在 TgtoDrive 的「实用工具 → OpenAPI」创建，用于提交 115 分享转存任务。",
     schema: z.string().trim().max(512).default(""),
     secret: true,
     env: "TGTO_DRIVE_OPENAPI_TOKEN",
@@ -495,61 +421,28 @@ export const SETTINGS = {
     schema: z.boolean().default(false),
     env: "TGTO_DRIVE_SHARE_115_ENABLED",
   },
-  // tgto.botUsername / tgto.ingestSource / tgto.ingestDryRun 与整个 telegram 组
-  // 都是"确认资源 → 机器人转存"链路的配置，该链路删除后一并不需要了。
 
   /* ----------------------------------------------------------------- 媒体库 */
   // 库存来源已固定为 Emby（媒体库只此一条路径），原来的 library.backend 开关随之删除。
   "library.scanMode": {
     group: "library",
     label: "扫描调度",
-    help: "adaptive=仅缺集时按间隔扫描；fixed=始终按间隔扫描。",
+    help: "fixed 使用固定扫描间隔，adaptive 沿用原兜底间隔。",
     schema: z.enum(["adaptive", "fixed"]).default("adaptive"),
     env: "LIBRARY_SCAN_MODE",
   },
   "library.scanIntervalMinutes": {
     group: "library",
-    label: "扫描间隔（分钟，0=关闭周期扫描）",
+    label: "固定扫描间隔（分钟，0=关闭周期扫描）",
     schema: integerSetting(30, { min: 0, max: 10_080 }),
     env: "LIBRARY_SCAN_INTERVAL_MINUTES",
   },
   "library.idleScanIntervalMinutes": {
     group: "library",
-    label: "全部同步时的兜底扫描间隔（分钟）",
+    label: "兜底扫描间隔（分钟，0=关闭兜底扫描）",
     schema: integerSetting(60, { min: 0, max: 10_080 }),
     env: "LIBRARY_IDLE_SCAN_INTERVAL_MINUTES",
   },
-  "library.airProgressRefreshMinutes": {
-    group: "library",
-    label: "已播进度刷新间隔（分钟，0=关闭）",
-    schema: integerSetting(10, { min: 0, max: 10_080 }),
-    env: "AIR_PROGRESS_REFRESH_INTERVAL_MINUTES",
-  },
-  "library.missingEpisodeScanIntervalMinutes": {
-    group: "library",
-    label: "全库缺集检测间隔（分钟，0=关闭）",
-    help: "按 TMDB 已播与库内已存逐集比对，结果写入「缺集总览」；TMDB 分集列表在服务端缓存 12 小时。",
-    schema: integerSetting(60, { min: 0, max: 10_080 }),
-    env: "MISSING_EPISODE_SCAN_INTERVAL_MINUTES",
-  },
-  "library.missingGraceHours": {
-    group: "library",
-    label: "今日更新入库宽限（小时，0=当天就算缺集）",
-    help:
-      "某集在 TMDB 的播出日当天 00:00 起、宽限期内不算缺集，只标「今日更新」；默认 24 小时（次日 0 点起算）。" +
-      "用来避开「当天 18 点更新、20 点才入库」在白天被误报成缺集；过了宽限期仍未入库就照常算缺集。",
-    schema: integerSetting(24, { min: 0, max: 72 }),
-    env: "MISSING_GRACE_HOURS",
-  },
-
-  /* ------------------------------------------------------------------- 任务 */
-  "tasks.movieRetentionHours": {
-    group: "tasks",
-    label: "已入库任务保留（小时，0=不自动清理）",
-    schema: integerSetting(24, { min: 0, max: 8_760 }),
-    env: "MOVIE_TASK_RETENTION_HOURS",
-  },
-
   /* ------------------------------------------------------- 会员使用记录 */
   // 使用记录 = 应用自己采样 Emby 会话攒出来的登录/播放/时段台账（见 apps/server/src/usage/）。
   "usage.sampleSeconds": {
@@ -727,15 +620,6 @@ export const SETTINGS = {
     schema: z.string().max(4_000).default(DEFAULT_AI_SYSTEM_PROMPT),
     multiline: true,
   },
-
-  /* ------------------------------------------------------------------- 缓存 */
-  "cache.redisUrl": {
-    group: "cache",
-    label: "Redis 地址",
-    help: "留空则用内存 + SQLite 快照兜底。",
-    schema: z.string().default(""),
-    env: "REDIS_URL",
-  },
 } satisfies Record<string, SettingDefinition>;
 
 export type SettingKey = keyof typeof SETTINGS;
@@ -765,14 +649,11 @@ export const SETTING_GROUP_ORDER: SettingGroup[] = [
   "tmdb",
   "emby",
   "email",
-  "pansou",
   "tgto",
   "library",
-  "tasks",
   "usage",
   "logs",
   "ai",
-  "cache",
 ];
 
 /**

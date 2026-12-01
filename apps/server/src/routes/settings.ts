@@ -30,7 +30,7 @@ const PasswordSchema = z
   .strict();
 
 /**
- * 保存后**必须重启**才能生效的键（会话密钥要重新签发、Redis 连接启动时建立）。
+ * 保存后需要重启才能生效的键（例如会话密钥）。
  * Emby 地址/密钥已经改成保存即生效（见 settings/runtime.ts），不在这里列。
  */
 const RESTART_REQUIRED_KEYS = RESTART_ONLY_KEYS;

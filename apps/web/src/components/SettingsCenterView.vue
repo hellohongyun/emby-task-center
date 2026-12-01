@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import SvgIcon from "@jamescoyle/vue-icon";
 import { mdiAlertOutline, mdiContentSaveOutline, mdiRefresh, mdiShieldKeyOutline } from "@mdi/js";
-import { computed, onMounted, onScopeDispose, reactive, ref } from "vue";
+import { computed, onMounted, onScopeDispose, reactive, ref, watch } from "vue";
 
 import { parseSettingInput, settingToInput, useSettings } from "../composables/useSettings";
+import { useAccessMode } from "../composables/useAccessMode";
 import type { PublicSettingEntry } from "../types";
 
 const props = defineProps<{ requireAuth?: (() => void) | undefined }>();
@@ -11,13 +12,16 @@ const props = defineProps<{ requireAuth?: (() => void) | undefined }>();
 const emit = defineEmits<{ saved: [] }>();
 
 const settings = useSettings(props.requireAuth);
+const { memberMode } = useAccessMode();
+function canEditSetting(key: string) {
+  if (key === "admin.passwordHash" || key === "admin.mustChangePassword") return false;
+  return memberMode.value || !/^(member\.|concurrencyPolicy\.|mail\.membershipReminder$)/.test(key);
+}
 const editableGroups = computed(() =>
   settings.groups.value
     .map((group) => ({
       ...group,
-      settings: group.settings.filter(
-        (entry) => entry.key !== "admin.passwordHash" && entry.key !== "admin.mustChangePassword",
-      ),
+      settings: group.settings.filter((entry) => canEditSetting(entry.key)),
     }))
     .filter((group) => group.settings.length > 0),
 );
@@ -40,6 +44,7 @@ const restartLabels = computed(() =>
 onMounted(async () => {
   await reload();
 });
+watch(memberMode, () => void reload());
 
 async function reload() {
   const current = ++reloadRevision;
@@ -114,29 +119,9 @@ function isBoolean(entry: PublicSettingEntry): boolean {
 function isNumber(entry: PublicSettingEntry): boolean {
   return typeof entry.value === "number";
 }
-function isList(entry: PublicSettingEntry): boolean {
-  return Array.isArray(entry.value);
-}
 /** 多行长文本（邮件正文/提示文案）：一行 input 里改多行文案太难用。 */
 function isMultiline(entry: PublicSettingEntry): boolean {
   return entry.multiline === true && !entry.secret && !isBoolean(entry) && !isNumber(entry);
-}
-/** 有候选项的数组设置：渲染成一组开关，而不是让用户手写逗号分隔。 */
-function isMultiChoice(entry: PublicSettingEntry): boolean {
-  return isList(entry) && Array.isArray(entry.choices) && entry.choices.length > 0;
-}
-/** 当前草稿里选中的候选项集合（草稿是逗号分隔字符串，见 draft 同步逻辑）。 */
-function selectedValues(entry: PublicSettingEntry): string[] {
-  return String(draft[entry.key] ?? "")
-    .split(",")
-    .map((item) => item.trim())
-    .filter(Boolean);
-}
-function toggleChoice(entry: PublicSettingEntry, value: string, checked: boolean): void {
-  const next = new Set(selectedValues(entry));
-  if (checked) next.add(value);
-  else next.delete(value);
-  draft[entry.key] = [...next].join(",");
 }
 </script>
 
@@ -214,19 +199,6 @@ function toggleChoice(entry: PublicSettingEntry, value: string, checked: boolean
               <option value="false">停用</option>
             </select>
           </template>
-          <template v-else-if="isMultiChoice(entry)">
-            <div class="choice-grid">
-              <label v-for="choice in entry.choices" :key="choice.value" class="choice">
-                <input
-                  type="checkbox"
-                  :checked="selectedValues(entry).includes(choice.value)"
-                  @change="toggleChoice(entry, choice.value, ($event.target as HTMLInputElement).checked)"
-                />
-                <span>{{ choice.label }}</span>
-                <small v-if="choice.help">{{ choice.help }}</small>
-              </label>
-            </div>
-          </template>
           <template v-else-if="entry.secret">
             <input
               v-model="draft[entry.key]"
@@ -239,11 +211,7 @@ function toggleChoice(entry: PublicSettingEntry, value: string, checked: boolean
             <textarea v-model="draft[entry.key]" rows="6" spellcheck="false" />
           </template>
           <template v-else>
-            <input
-              v-model="draft[entry.key]"
-              :type="isNumber(entry) ? 'number' : 'text'"
-              :placeholder="isList(entry) ? '逗号分隔，例如 115,magnet' : ''"
-            />
+            <input v-model="draft[entry.key]" :type="isNumber(entry) ? 'number' : 'text'" />
           </template>
           <small v-if="entry.help" class="help">{{ entry.help }}</small>
           <small v-if="rejected[entry.key]" class="field-error" role="alert">{{ rejected[entry.key] }}</small>

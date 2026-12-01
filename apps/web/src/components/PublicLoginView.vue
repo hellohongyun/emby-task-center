@@ -54,7 +54,13 @@ const {
 
       <div class="card-head">
         <h1 id="login-title">{{ title() }}</h1>
-        <p v-if="step === 'email'">首次开通请使用数字 QQ 邮箱，例如 123456789@qq.com。</p>
+        <p v-if="step === 'email'">
+          {{
+            s.memberMode.value
+              ? "首次开通请使用数字 QQ 邮箱，例如 123456789@qq.com。"
+              : "使用 Emby 账号对应的邮箱登录。例如，用户名 123456789 对应 123456789@qq.com。"
+          }}
+        </p>
         <p v-else-if="step === 'login'">
           <template v-if="sent"
             >验证码已发送至 <b>{{ s.email.value }}</b
@@ -64,7 +70,9 @@ const {
             >该邮箱已注册，验证码将发送至 <b>{{ s.email.value }}</b
             >。</template
           >
-          <template v-if="expired">会员已到期，登录后可在「我的 → 续费 / 兑换卡密」续费。</template>
+          <template v-if="s.memberMode.value && expired"
+            >会员已到期，登录后可在「我的 → 续费 / 兑换卡密」续费。</template
+          >
         </p>
         <p v-else-if="step === 'register'">验证卡密并确认邮箱后，即可填写会员资料。</p>
         <p v-else>联系 QQ 取自已验证的邮箱。确认资料后，卡密将用于开通会员。</p>
@@ -72,7 +80,7 @@ const {
 
       <!-- 第 1 步：只有邮箱 -->
       <form v-if="step === 'email'" class="login-form" @submit.prevent="nextStep">
-        <label for="login-email">会员邮箱</label>
+        <label for="login-email">{{ s.memberMode.value ? "会员邮箱" : "登录邮箱" }}</label>
         <div class="field">
           <SvgIcon type="mdi" :path="mdiEmailOutline" :size="20" aria-hidden="true" />
           <input

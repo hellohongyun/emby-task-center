@@ -34,7 +34,7 @@ test("virtual libraries persist mappings and appear beside original Emby librari
     await page.goto(`${application.baseURL}/login/virtual-libraries`);
     await page.getByLabel("管理员账号").fill("admin");
     await page.getByLabel("管理员口令").fill("admin123");
-    await page.getByRole("button", { name: "进入任务中心" }).click();
+    await page.getByRole("button", { name: "进入管理后台" }).click();
     await expect(page.getByRole("heading", { name: "我的虚拟媒体库", exact: true })).toBeVisible();
     await expect(page.getByRole("checkbox", { name: "启用客户端反代" })).not.toBeChecked();
     const initialProxy = await context.request.get(`${application.baseURL}/api/virtual-libraries/proxy`);

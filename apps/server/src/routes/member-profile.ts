@@ -4,6 +4,7 @@ import type { AppDatabase } from "@emby-task-center/database/client";
 import type { EmbyClient } from "../integrations/emby-client";
 import type { WorkflowLogger } from "../logging/workflow-log";
 import { audit } from "../subscriptions/domain-utils";
+import { accountProfileAccessible } from "../subscriptions/account-mode";
 import { memberProfileSchema, toMemberProfile } from "../subscriptions/member-profile";
 import { syncMemberQqAvatar, updateMemberProfile } from "../subscriptions/member-qq-avatar";
 import { getSubmissionUser, getSubmissionUserByEmail } from "../subscriptions/membership";
@@ -25,8 +26,8 @@ export function registerPublicMemberProfileRoutes(
   const path = "/api/public/subscriptions/member/profile";
   function memberFor(request: Request) {
     const email = sessionEmail(request);
-    const member = email && getSubmissionUserByEmail(database, email);
-    return member && member.enabled ? member : null;
+    const member = email ? getSubmissionUserByEmail(database, email) : null;
+    return member && accountProfileAccessible(database, member) ? member : null;
   }
 
   app.get(path, (request, response) => {

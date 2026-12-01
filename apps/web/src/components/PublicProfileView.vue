@@ -261,7 +261,7 @@ onBeforeUnmount(() => {
     <div v-if="!s.loggedInEmail.value" class="empty-profile" role="status">
       <div class="empty-icon">👤</div>
       <strong>个人中心</strong>
-      <p>登录后查看会员状态、续费兑换与 Emby 账号。</p>
+      <p>{{ s.memberMode.value ? "登录后查看会员状态、续费兑换与 Emby 账号。" : "登录后查看资料与 Emby 账号。" }}</p>
       <button type="button" class="primary" @click="s.loadMember()">重新加载</button>
     </div>
 
@@ -271,7 +271,7 @@ onBeforeUnmount(() => {
         <div class="hero-avatar">{{ s.loggedInEmail.value.slice(0, 1).toUpperCase() }}</div>
         <div class="hero-main">
           <h1>{{ s.loggedInEmail.value }}</h1>
-          <div class="hero-meta">
+          <div v-if="s.memberMode.value" class="hero-meta">
             <span class="member-badge" :class="s.memberStatus.value">{{ memberStatusText(s.memberStatus.value) }}</span>
             <span class="meta-dot"
               >有效期至 <b>{{ s.memberExpiryText.value }}</b>
@@ -281,7 +281,9 @@ onBeforeUnmount(() => {
               >同时播放上限 <b>{{ s.memberEmbyMaxStreams.value }}</b> 路</span
             >
           </div>
-          <p v-if="s.memberStatus.value === 'expired'" class="expired-note">会员已到期，暂时无法浏览影视内容。</p>
+          <p v-if="s.memberMode.value && s.memberStatus.value === 'expired'" class="expired-note">
+            会员已到期，暂时无法浏览影视内容。
+          </p>
         </div>
         <button type="button" class="logout" @click="s.logout()">
           <SvgIcon type="mdi" :path="mdiLogout" :size="14" />退出登录
@@ -289,7 +291,7 @@ onBeforeUnmount(() => {
       </header>
 
       <!-- 并发超限：会员进来必须能自己看到"为什么播不了、什么时候解冻"，而不是只看到"有效" -->
-      <div v-if="s.memberConcurrency.value?.disabled" class="freeze-note" role="status">
+      <div v-if="s.memberMode.value && s.memberConcurrency.value?.disabled" class="freeze-note" role="status">
         <strong>账号已因多设备同时播放被暂时冻结</strong>
         <p>
           解冻时间 <b>{{ unfreezeLabel(s.memberConcurrency.value.disabledUntil) }}</b
@@ -311,7 +313,11 @@ onBeforeUnmount(() => {
           >
         </p>
       </div>
-      <div v-else-if="s.memberConcurrency.value?.overshooting" class="overshoot-note" role="status">
+      <div
+        v-else-if="s.memberMode.value && s.memberConcurrency.value?.overshooting"
+        class="overshoot-note"
+        role="status"
+      >
         <strong>检测到同时在线的播放设备超过上限</strong>
         <p>
           同一账号同时只允许 <b>{{ s.memberEmbyMaxStreams.value ?? 1 }}</b> 路，请关掉多余的播放设备。
@@ -321,7 +327,7 @@ onBeforeUnmount(() => {
 
       <!-- 开通提示：整块文案（标题 + 正文）由后台模板下发（系统设置 →「会员」），
            前端不写死任何一句 —— 端口、地址口径、客服话术都能在后台改。 -->
-      <div v-if="s.activatedEmby.value" class="onboard">
+      <div v-if="s.memberMode.value && s.activatedEmby.value" class="onboard">
         <strong>{{ s.activatedEmby.value.onboardTitle || "🎉 Emby 账号已开通" }}</strong>
         <p class="ob-notice">{{ s.activatedEmby.value.onboardNotice }}</p>
         <button type="button" class="link" @click="s.activatedEmby.value = null">我知道了</button>
@@ -331,7 +337,7 @@ onBeforeUnmount(() => {
       <div class="grid">
         <PublicMemberProfileCard :key="s.loggedInEmail.value" />
         <!-- 续费 / 兑换 -->
-        <section class="card">
+        <section v-if="s.memberMode.value" class="card">
           <header class="card-head">
             <span class="card-icon green"><SvgIcon type="mdi" :path="mdiTicketConfirmationOutline" :size="17" /></span>
             <div>
@@ -387,7 +393,7 @@ onBeforeUnmount(() => {
               </p>
             </div>
           </header>
-          <div class="field-row">
+          <div v-if="s.memberMode.value" class="field-row">
             <input
               v-model="embyPassword"
               type="password"
@@ -404,7 +410,7 @@ onBeforeUnmount(() => {
         </section>
 
         <!-- 邮件偏好 -->
-        <section class="card">
+        <section v-if="s.memberMode.value" class="card">
           <header class="card-head">
             <span class="card-icon violet"><SvgIcon type="mdi" :path="mdiEmailOutline" :size="17" /></span>
             <div>
@@ -476,9 +482,9 @@ onBeforeUnmount(() => {
     </template>
 
     <!-- 自助解冻弹窗：强制显示 + 强制等待（文案后台可改，倒计时以服务端时刻为准） -->
-    <UnfreezeModal ref="unfreezeModal" @close="s.loadMember()" />
+    <UnfreezeModal v-if="s.memberMode.value" ref="unfreezeModal" @close="s.loadMember()" />
     <!-- 彩蛋弹窗：续期时验证卡密成功即弹（与注册页同一套口径） -->
-    <CardBlessingModal :card="blessingCard" @close="blessingCard = null" />
+    <CardBlessingModal v-if="s.memberMode.value" :card="blessingCard" @close="blessingCard = null" />
   </section>
 </template>
 

@@ -284,26 +284,39 @@ describe("SettingsCenterView", () => {
   });
 });
 
-describe("multi-choice settings (PanSou platforms)", () => {
-  const choicePayload = {
+describe("TgtoDrive 115 share settings", () => {
+  const transferPayload = {
     groups: [
       {
-        group: "pansou",
-        label: "PanSou 聚合搜索",
+        group: "tgto",
+        label: "TgtoDrive",
         settings: [
           {
-            key: "pansou.enabledPlatforms",
-            group: "pansou",
-            label: "启用的网盘/磁力",
+            key: "tgto.baseUrl",
+            group: "tgto",
+            label: "TgtoDrive 地址",
             secret: false,
+            hasValue: false,
+            source: "default" as const,
+            value: "",
+          },
+          {
+            key: "tgto.openApiToken",
+            group: "tgto",
+            label: "TgtoDrive OpenAPI 令牌",
+            secret: true,
             hasValue: true,
             source: "db" as const,
-            value: ["115", "magnet"],
-            choices: [
-              { value: "115", label: "115网盘", help: "网盘" },
-              { value: "magnet", label: "磁力", help: "磁力" },
-              { value: "quark", label: "夸克网盘", help: "网盘" },
-            ],
+            value: "****",
+          },
+          {
+            key: "tgto.share115Enabled",
+            group: "tgto",
+            label: "115 自动转存",
+            secret: false,
+            hasValue: true,
+            source: "default" as const,
+            value: false,
           },
         ],
       },
@@ -312,38 +325,28 @@ describe("multi-choice settings (PanSou platforms)", () => {
     warnings: [],
   };
 
-  it("renders candidate switches instead of a comma separated text box", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse(choicePayload)));
-    render(SettingsCenterView, { props: {} });
-
-    await waitFor(() => expect(screen.getByText("115网盘")).toBeInTheDocument());
-    const boxes = screen.getAllByRole("checkbox") as HTMLInputElement[];
-    expect(boxes).toHaveLength(3);
-    expect(boxes[0]!.checked).toBe(true); // 115 已启用
-    expect(boxes[1]!.checked).toBe(true); // 磁力 已启用
-    expect(boxes[2]!.checked).toBe(false); // 夸克 未启用
-  });
-
-  it("sends the selected platform keys as an array", async () => {
-    const fetchMock = vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
+  it("saves the address and transfer toggle while an unchanged OpenAPI token remains masked", async () => {
+    const fetchMock = vi.fn().mockImplementation(async (_url: string, init?: RequestInit) => {
       if (init?.method === "PATCH") {
         const body = JSON.parse(String(init.body)) as { values: Record<string, unknown> };
-        // 与真实接口一致：回完整载荷 + updated/rejected（只回局部会让 admin 变 undefined）
-        return jsonResponse({ ...choicePayload, updated: Object.keys(body.values), rejected: [] });
+        return jsonResponse({ ...transferPayload, updated: Object.keys(body.values), rejected: [] });
       }
-      return jsonResponse(choicePayload);
+      return jsonResponse(transferPayload);
     });
     vi.stubGlobal("fetch", fetchMock);
     render(SettingsCenterView, { props: {} });
 
-    await waitFor(() => expect(screen.getByText("夸克网盘")).toBeInTheDocument());
-    // 第三个开关是「夸克网盘」（未启用 → 点开）
-    await fireEvent.click(screen.getAllByRole("checkbox")[2]!);
+    const address = await screen.findByRole("textbox", { name: /TgtoDrive 地址/ });
+    const token = screen.getByLabelText(/TgtoDrive OpenAPI 令牌/, { selector: "input" });
+    expect(token).toHaveAttribute("type", "password");
+    expect(token).toHaveValue("");
+    await fireEvent.update(address, "https://tgto.example.test");
+    await fireEvent.update(screen.getByRole("combobox", { name: /115 自动转存/ }), "true");
     await fireEvent.click(screen.getByRole("button", { name: /保存修改/ }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     const patch = fetchMock.mock.calls.find((call) => (call[1] as RequestInit | undefined)?.method === "PATCH");
     const body = JSON.parse(String((patch?.[1] as RequestInit).body)) as { values: Record<string, unknown> };
-    expect(body.values["pansou.enabledPlatforms"]).toEqual(["115", "magnet", "quark"]);
+    expect(body.values).toEqual({ "tgto.baseUrl": "https://tgto.example.test", "tgto.share115Enabled": true });
   });
 });

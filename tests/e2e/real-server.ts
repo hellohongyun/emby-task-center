@@ -55,11 +55,11 @@ async function terminate(child: ChildProcess) {
 
 export async function startIsolatedServer(
   options: {
-    missingEpisodes?: boolean;
-    startUpstream?: typeof startEmbyFixture;
+    startUpstream?: () => ReturnType<typeof startEmbyFixture>;
     additionalUpstreams?: string[];
     seedDatabase?: (databasePath: string) => void;
     qqAvatarFixture?: boolean;
+    tencentFixture?: boolean;
     smtpPort?: number;
   } = {},
 ) {
@@ -91,9 +91,9 @@ export async function startIsolatedServer(
     rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
   try {
-    seedTemporaryDatabase(work, databasePath, childEnvironment(), options.missingEpisodes);
+    seedTemporaryDatabase(work, databasePath, childEnvironment());
     options.seedDatabase?.(databasePath);
-    const fixture = await (options.startUpstream ?? startEmbyFixture)({ missingEpisodes: options.missingEpisodes });
+    const fixture = await (options.startUpstream ?? startEmbyFixture)();
     upstream = fixture;
     const port = await freePort();
     const baseURL = `http://127.0.0.1:${port}`;
@@ -110,6 +110,9 @@ globalThis.fetch = (input, init) => {
   }
   if (${JSON.stringify(options.qqAvatarFixture === true)} && url.origin === 'https://q1.qlogo.cn' && url.pathname === '/g') {
     return original(${JSON.stringify(upstream.baseURL)} + '/qq-avatar' + url.pathname + url.search, init);
+  }
+  if (${JSON.stringify(options.tencentFixture === true)} && url.origin === 'https://pbaccess.video.qq.com') {
+    return original(${JSON.stringify(upstream.baseURL)} + '/tencent' + url.pathname + url.search, init);
   }
   if (!${JSON.stringify([upstream.baseURL, ...(options.additionalUpstreams ?? [])])}.includes(url.origin)) {
     appendFileSync(${JSON.stringify(blockedPath)}, url.origin + url.pathname + '\\n');

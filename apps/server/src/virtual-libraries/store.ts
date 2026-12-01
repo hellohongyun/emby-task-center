@@ -21,21 +21,24 @@ export class VirtualLibraryNotFoundError extends Error {
   }
 }
 
-export type VirtualLibraryScope = { ownerMemberId: number } | { ownerAdminId: string } | { all: true };
+export type VirtualLibraryScope =
+  { ownerMemberId: number } | { ownerAdminId: string } | { source: "tencent" } | { all: true };
 
 export function createVirtualLibraryStore(database: AppDatabase, scope?: VirtualLibraryScope) {
   const scopeFilter =
     scope && "all" in scope
       ? undefined
-      : scope && "ownerMemberId" in scope
-        ? eq(virtualLibraries.ownerMemberId, scope.ownerMemberId)
-        : and(
-            isNull(virtualLibraries.ownerMemberId),
-            eq(
-              virtualLibraries.ownerAdminId,
-              scope && "ownerAdminId" in scope ? scope.ownerAdminId : VIRTUAL_LIBRARY_ADMIN_OWNER,
-            ),
-          );
+      : scope && "source" in scope
+        ? eq(virtualLibraries.source, scope.source)
+        : scope && "ownerMemberId" in scope
+          ? eq(virtualLibraries.ownerMemberId, scope.ownerMemberId)
+          : and(
+              isNull(virtualLibraries.ownerMemberId),
+              eq(
+                virtualLibraries.ownerAdminId,
+                scope && "ownerAdminId" in scope ? scope.ownerAdminId : VIRTUAL_LIBRARY_ADMIN_OWNER,
+              ),
+            );
   function list(): VirtualLibrary[] {
     return database
       .select({
@@ -47,6 +50,9 @@ export function createVirtualLibraryStore(database: AppDatabase, scope?: Virtual
         name: virtualLibraries.name,
         collectionType: virtualLibraries.collectionType,
         sortOrder: virtualLibraries.sortOrder,
+        source: virtualLibraries.source,
+        sourceKey: virtualLibraries.sourceKey,
+        description: virtualLibraries.description,
         createdAt: virtualLibraries.createdAt,
         updatedAt: virtualLibraries.updatedAt,
         itemCount: count(virtualLibraryItems.itemId),
@@ -241,7 +247,9 @@ export function createVirtualLibraryStore(database: AppDatabase, scope?: Virtual
           .where(eq(virtualLibraryItems.itemId, itemId))
           .all();
         for (const { id } of libraries) {
-          if (!get(id)) continue;
+          const library = get(id);
+          // 系统库成员由后台快照维护，真实媒体删除不直接改写其共享成员。
+          if (!library || library.source === "tencent") continue;
           database
             .delete(virtualLibraryItems)
             .where(and(eq(virtualLibraryItems.libraryId, id), eq(virtualLibraryItems.itemId, itemId)))

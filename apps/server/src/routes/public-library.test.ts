@@ -207,8 +207,6 @@ describe("public library API", () => {
         lastAirDate: null,
         nextAirDate: null,
       }),
-      airedEpisodeCount: async () => 1,
-      seasonEpisodes: async () => [],
     };
     const email: EmailNotifier = {
       configured: true,

@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import type { AppDatabase } from "@emby-task-center/database/client";
 import { mediaRoots } from "@emby-task-center/database/schema";
 import type { RootSyncPlan } from "./emby-roots";
-import type { LibraryRootConfig, LibraryInventoryItem } from "./service";
+import type { LibraryRootConfig } from "./service";
 /** 把计划应用到内存列表：新增追加、更新替换、删除移除，保持原有顺序稳定。 */
 export function applyRootPlan(
   current: readonly LibraryRootConfig[],
@@ -28,13 +28,6 @@ export function disableMissingRoots(database: AppDatabase, activePaths: Readonly
     if (activePaths.has(row.containerPath) || !row.enabled) continue;
     database.update(mediaRoots).set({ enabled: false, updatedAt: timestamp }).where(eq(mediaRoots.id, row.id)).run();
   }
-}
-
-export function isSameMedia(candidate: LibraryInventoryItem, selected: LibraryInventoryItem): boolean {
-  if (selected.mediaItemId !== null && selected.mediaItemId !== undefined) {
-    return candidate.mediaItemId === selected.mediaItemId;
-  }
-  return candidate.sourceTitle === selected.sourceTitle && candidate.sourceYear === selected.sourceYear;
 }
 
 export function synchronizeRoots(database: AppDatabase, roots: readonly LibraryRootConfig[]): void {

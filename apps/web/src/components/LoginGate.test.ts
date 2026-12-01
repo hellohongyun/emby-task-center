@@ -18,7 +18,7 @@ describe("LoginGate", () => {
     expect(password).toHaveAttribute("type", "password");
 
     await user.type(password, "family-password");
-    await user.click(screen.getByRole("button", { name: "进入任务中心" }));
+    await user.click(screen.getByRole("button", { name: "进入管理后台" }));
 
     // 用户名随表单一起提交（默认 admin），密码管理器也能识别这两个字段
     expect(login).toHaveBeenCalledWith("family-password", "admin");
@@ -40,7 +40,7 @@ describe("LoginGate", () => {
     expect(username).toHaveAttribute("autocomplete", "username");
     const password = screen.getByLabelText("管理员口令");
     await user.type(password, "wrong-password");
-    await user.click(screen.getByRole("button", { name: "进入任务中心" }));
+    await user.click(screen.getByRole("button", { name: "进入管理后台" }));
 
     expect(login).toHaveBeenCalledWith("wrong-password", "admin");
     expect(password).toHaveValue("");
@@ -57,7 +57,7 @@ describe("LoginGate", () => {
     render(LoginGate, { props: { login } });
 
     await user.type(screen.getByLabelText("管理员口令"), "family-password");
-    const submit = screen.getByRole("button", { name: "进入任务中心" });
+    const submit = screen.getByRole("button", { name: "进入管理后台" });
     await user.click(submit);
 
     expect(screen.getByRole("button", { name: "验证中…" })).toBeDisabled();

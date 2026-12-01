@@ -194,6 +194,11 @@ describe("settings API", () => {
     expect(groups).toContain("email");
     expect(groups).toContain("library");
     expect(groups).toContain("admin");
+    expect(payload.groups.find((section) => section.group === "tgto")?.settings.map((entry) => entry.key)).toEqual([
+      "tgto.baseUrl",
+      "tgto.openApiToken",
+      "tgto.share115Enabled",
+    ]);
 
     const host = payload.groups.flatMap((section) => section.settings).find((entry) => entry.key === "email.host");
     expect(host).toMatchObject({ group: "email", secret: false, source: "default" });

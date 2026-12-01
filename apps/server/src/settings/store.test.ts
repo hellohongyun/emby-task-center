@@ -37,7 +37,7 @@ describe("settings store", () => {
     expect(read.values["library.scanIntervalMinutes"]).toBe(30);
     expect(read.values["email.port"]).toBe(587);
     expect(read.values["admin.username"]).toBe("admin");
-    expect(read.values["pansou.enabledPlatforms"]).toEqual(["115", "magnet"]);
+    expect(read.values["tgto.share115Enabled"]).toBe(false);
     for (const key of SETTING_KEYS) expect(read.sources[key], key).toBe("default");
   });
 
@@ -129,16 +129,14 @@ describe("settings store", () => {
   });
 
   it("imports env values only while the key is absent, then the database wins", () => {
-    const env = { SMTP_HOST: "smtp.seed.test", PANSOU_ENABLED_PLATFORMS: "115,magnet,123", TMDB_TOKEN: "seed-token" };
+    const env = { SMTP_HOST: "smtp.seed.test", TMDB_TOKEN: "seed-token" };
 
     const seeded = seedSettingsFromEnv(database.db, env);
     expect(seeded.seeded).toContain("email.host");
-    expect(seeded.seeded).toContain("pansou.enabledPlatforms");
     expect(seeded.seeded).toContain("tmdb.token");
 
     const afterSeed = readSettings(database.db, env);
     expect(afterSeed.values["email.host"]).toBe("smtp.seed.test");
-    expect(afterSeed.values["pansou.enabledPlatforms"]).toEqual(["115", "magnet", "123"]);
     expect(afterSeed.sources["tmdb.token"]).toBe("db");
 
     writeSettings(database.db, { "email.host": "smtp.admin.test" });
@@ -169,7 +167,7 @@ describe("settings store", () => {
     expect(tmdb?.hasValue).toBe(true);
     expect(tmdb?.value).toBe(SECRET_MASK);
 
-    const empty = entries.find((entry) => entry.key === "tgto.password");
+    const empty = entries.find((entry) => entry.key === "tgto.openApiToken");
     expect(empty?.hasValue).toBe(false);
     expect(empty?.value).toBe("");
 

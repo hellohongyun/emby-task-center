@@ -21,8 +21,6 @@ describe("runtime scan scheduling", () => {
     const settings = readSettings(database.db, {}).values;
     settings["library.scanMode"] = "fixed";
     settings["library.scanIntervalMinutes"] = 1;
-    settings["library.airProgressRefreshMinutes"] = 0;
-    settings["library.missingEpisodeScanIntervalMinutes"] = 0;
     const scanEnabledRoots = vi.fn(scan);
     const refreshRoots = vi.fn(async () => ({ plan: { added: [], updated: [], removed: [] } }));
     runtime = startRuntime({
@@ -35,9 +33,7 @@ describe("runtime scan scheduling", () => {
       emby: {} as RuntimeDeps["emby"],
       email: { retryPending: vi.fn(async () => undefined) } as unknown as RuntimeDeps["email"],
       trending: { stop: vi.fn() } as unknown as RuntimeDeps["trending"],
-      missingEpisodeScanner: {} as RuntimeDeps["missingEpisodeScanner"],
       embyEnabled: false,
-      movieTaskRetentionHours: 0,
     });
     return { scanEnabledRoots, refreshRoots };
   }

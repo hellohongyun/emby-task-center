@@ -180,7 +180,8 @@ describe("drive expiry through the real application HTTP routes", () => {
     expectMemberView((await request(`${PORTAL}/member`, { cookie: first.cookie })).body, cap);
     expect(await adminMember(member.id)).toMatchObject({ subscriptionExpiresAt: cap, deferredMembershipMs: 227 * DAY });
     expect(send).toHaveBeenCalledTimes(1);
-    expect(send.mock.calls[0]![2]).not.toMatch(/227|待激活|增加 365 天/);
+    // The generated UUID email can itself contain "227"; inspect the notification's membership text.
+    expect(send.mock.calls[0]![2].replaceAll(member.email, "<email>")).not.toMatch(/227|待激活|增加 365 天/);
     expect((await redeem(member.email, cardCode)).body).toMatchObject({
       card: { idempotent: true },
       emailStatus: "unchanged",

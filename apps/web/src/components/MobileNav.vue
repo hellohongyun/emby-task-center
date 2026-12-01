@@ -7,23 +7,25 @@ import {
   mdiDatabaseSearchOutline,
   mdiDotsHorizontal,
   mdiFormatListNumbered,
-  mdiHome,
   mdiLogout,
   mdiMonitorDashboard,
-  mdiPlaylistRemove,
   mdiPlaylistPlus,
   mdiSortVariant,
   mdiTicketConfirmationOutline,
   mdiTune,
   mdiViewDashboardOutline,
 } from "@mdi/js";
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import type { AppView } from "../types";
 
-withDefaults(defineProps<{ view?: AppView }>(), { view: "tasks" });
+const props = withDefaults(defineProps<{ view?: AppView; memberMode?: boolean }>(), {
+  view: "home",
+  memberMode: true,
+});
 const emit = defineEmits<{ view: [view: AppView]; logout: [] }>();
 const moreOpen = ref(false);
-const moreItems: { key: AppView; label: string; icon: string }[] = [
+const allMoreItems: { key: AppView; label: string; icon: string }[] = [
+  { key: "tencentVideo", label: "腾讯视频", icon: mdiDatabaseSearchOutline },
   { key: "virtualLibraries", label: "虚拟库与市场", icon: mdiDatabaseSearchOutline },
   { key: "submissions", label: "会员与运营", icon: mdiAccountGroup },
   { key: "libraryOrder", label: "默认媒体库顺序", icon: mdiSortVariant },
@@ -33,6 +35,13 @@ const moreItems: { key: AppView; label: string; icon: string }[] = [
   { key: "system", label: "系统状态", icon: mdiMonitorDashboard },
   { key: "config", label: "系统设置", icon: mdiTune },
 ];
+const moreItems = computed(() =>
+  props.memberMode
+    ? allMoreItems
+    : allMoreItems
+        .filter((item) => item.key !== "cardKeys")
+        .map((item) => (item.key === "submissions" ? { ...item, label: "用户与运营" } : item)),
+);
 function go(view: AppView) {
   moreOpen.value = false;
   emit("view", view);
@@ -43,12 +52,6 @@ function go(view: AppView) {
   <nav class="mobile-nav" aria-label="移动导航">
     <button type="button" :class="{ active: view === 'home' }" @click="go('home')">
       <SvgIcon type="mdi" :path="mdiViewDashboardOutline" :size="21" /><span>总览</span>
-    </button>
-    <button type="button" :class="{ active: view === 'tasks' }" @click="go('tasks')">
-      <SvgIcon type="mdi" :path="mdiHome" :size="21" /><span>任务</span>
-    </button>
-    <button type="button" :class="{ active: view === 'missingEpisodes' }" @click="go('missingEpisodes')">
-      <SvgIcon type="mdi" :path="mdiPlaylistRemove" :size="21" /><span>缺集</span>
     </button>
     <button type="button" :class="{ active: view === 'library' }" @click="go('library')">
       <SvgIcon type="mdi" :path="mdiDatabaseSearchOutline" :size="21" /><span>媒体库</span>
@@ -114,7 +117,7 @@ function go(view: AppView) {
     left: 12px;
     height: 64px;
     display: grid;
-    grid-template-columns: repeat(6, 1fr);
+    grid-template-columns: repeat(4, 1fr);
     padding: 4px;
     border: 1px solid #263841;
     border-radius: 14px;

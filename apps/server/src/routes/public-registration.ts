@@ -10,7 +10,9 @@ import { publicGroupRegistrationInvitation, readGroupRegistrationSettings } from
 import type { CardActivationMode } from "../subscriptions/card-activation";
 import { inspectCard } from "../subscriptions/cards";
 import { isMemberExpiryCleanupPending } from "../subscriptions/member-expiry-cleanup-guard";
-import { joinSourceSchema, qqNumberSchema } from "../subscriptions/member-profile";
+import { joinSourceSchema, qqNumberFromEmail } from "../subscriptions/member-profile";
+import { userMode } from "../subscriptions/account-mode";
+import { memberAccessError } from "../subscriptions/member-access";
 import { isUnlimitedMembership } from "../subscriptions/membership-expiry-grant";
 import { getSubmissionUserByEmail, memberStatus } from "../subscriptions/membership";
 import { createPendingCardRegistrations } from "../subscriptions/pending-cards";
@@ -37,12 +39,6 @@ const activateSchema = z.union([
   }),
 ]);
 type Invitation = ReturnType<typeof readGroupRegistrationSettings>;
-
-function qqNumberFromEmail(email: string): string | null {
-  const match = /^(\d+)@qq\.com$/.exec(email);
-  const result = qqNumberSchema.safeParse(match?.[1]);
-  return result.success ? result.data : null;
-}
 
 function invitationConfigured(invitation: Invitation): boolean {
   return !invitation.enabled || Boolean(invitation.groupNumber && invitation.inviteCode);
@@ -111,6 +107,11 @@ export function registerPublicRegistrationRoutes(
     const email = parsed.data.email.toLowerCase().trim();
     if (!entryPerMinute.check(`ip:${request.ip ?? "unknown"}`))
       return void response.status(429).json({ error: "rate_limited" });
+    if (userMode(database)) {
+      const error = memberAccessError(database, email);
+      if (error) return void response.status(403).json({ error });
+      return void response.json({ registered: true, needsCard: false, expired: false });
+    }
     const gate = membershipGate(email);
     if (gate.user && !gate.user.enabled) return void response.status(403).json({ error: "member_disabled" });
     const result = { registered: gate.registered, needsCard: !gate.registered, expired: gate.expired };
@@ -176,8 +177,16 @@ export function registerPublicRegistrationRoutes(
       return void response.status(429).json({ error: "rate_limited" });
     if (!codePerHourEmail.check(`email:${email}`))
       return void response.status(429).json({ error: "rate_limited_email" });
+    const userAccess = userMode(database);
+    if (userAccess) {
+      const error = memberAccessError(database, email);
+      if (error) return void response.status(403).json({ error });
+      if (parsed.data.cardCode) return void response.status(409).json({ error: "member_mode_required" });
+      if (!options.email?.configured) return void response.status(502).json({ error: "email_send_failed" });
+    }
     const gate = membershipGate(email);
-    if (gate.user && !gate.user.enabled) return void response.status(403).json({ error: "member_disabled" });
+    if (!userAccess && gate.user && !gate.user.enabled)
+      return void response.status(403).json({ error: "member_disabled" });
     const needsCard = !gate.registered;
     const log = needsCard ? workflowLog(options.logger, "member-registration") : undefined;
     const { cardCode } = parsed.data;
@@ -212,7 +221,7 @@ export function registerPublicRegistrationRoutes(
       log?.write("info", "registration_email_sending", "正在发送注册邮箱验证码");
       await options.email?.sendNotification(email, subject, text, html);
       log?.write("info", "registration_email_sent", "注册邮箱验证码已提交给 SMTP", undefined, Date.now() - started);
-      response.json({ sent: true, registered: gate.registered, needsCard, expired: gate.expired });
+      response.json({ sent: true, registered: gate.registered, needsCard, expired: !userAccess && gate.expired });
     } catch {
       if (binding) pending.clear(email, binding);
       log?.write(
