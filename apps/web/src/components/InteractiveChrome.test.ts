@@ -9,7 +9,7 @@ import SidebarNav from "./SidebarNav.vue";
 import { VIEW_SEGMENTS } from "../router";
 describe("application chrome", () => {
   it("only exposes functional header actions", async () => {
-    const view = render(AppHeader, { props: { query: "", view: "home" } });
+    const view = render(AppHeader, { props: { view: "home" } });
     expect(screen.getByText(SITE_BRAND_NAME)).toBeInTheDocument();
     expect(screen.getByTitle(`${SITE_BRAND_NAME} ${__APP_VERSION__}`)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "通知" })).not.toBeInTheDocument();
@@ -38,7 +38,7 @@ describe("application chrome", () => {
     expect(screen.getByRole("button", { name: "卡密", hidden: true })).toHaveClass("active");
   });
   it("shows the card keys title in the mobile header", () => {
-    render(AppHeader, { props: { query: "", view: "cardKeys" } });
+    render(AppHeader, { props: { view: "cardKeys" } });
     expect(screen.getByText("卡密")).toBeInTheDocument();
     expect(screen.queryByText(SITE_BRAND_NAME)).not.toBeInTheDocument();
     expect(screen.queryByRole("searchbox", { hidden: true })).not.toBeInTheDocument();
