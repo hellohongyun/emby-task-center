@@ -1,0 +1,123 @@
+.follow-episode-details {
+  grid-column: 1 / -1;
+  min-width: 0;
+  color: var(--work-muted);
+  font-size: 13px;
+}
+.follow-work-seasons > .follow-episode-details {
+  margin: 8px 0 0;
+}
+.follow-episode-details > summary {
+  display: inline-flex;
+  min-height: 34px;
+  align-items: center;
+  gap: 5px;
+  color: var(--work-accent);
+  cursor: pointer;
+  list-style: none;
+}
+.follow-episode-details > summary::-webkit-details-marker {
+  display: none;
+}
+.follow-episode-details[open] > summary svg {
+  transform: rotate(180deg);
+}
+.follow-episode-panel {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin-top: 3px;
+  padding: 10px;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--work-line);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--work-accent) 4%, var(--work-panel));
+}
+.follow-episode-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.follow-work .follow-episode-panel button {
+  min-height: 34px;
+  padding: 5px 9px;
+  color: var(--work-muted);
+  font: inherit;
+  background: var(--work-panel);
+  border: 1px solid var(--work-line);
+  border-radius: 6px;
+}
+.follow-work .follow-episode-panel button[aria-pressed="true"] {
+  color: var(--work-accent);
+  border-color: var(--work-accent);
+}
+.follow-episode-rows,
+.follow-episode-files {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.follow-episode-rows > li {
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--work-line);
+  border-radius: 6px;
+  background: var(--work-panel);
+}
+.follow-episode-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 3px 8px;
+  min-width: 0;
+}
+.follow-episode-meta strong {
+  color: var(--text);
+}
+.follow-episode-state {
+  color: var(--work-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.follow-episode-state[data-state="owned"] {
+  color: var(--work-accent);
+}
+.follow-episode-state[data-state="missing"],
+.follow-episode-error {
+  color: var(--danger);
+}
+.follow-episode-state[data-state="pending"] {
+  color: var(--warn);
+}
+.follow-episode-meta time {
+  font-variant-numeric: tabular-nums;
+}
+.follow-episode-files {
+  margin-top: 6px;
+}
+.follow-episode-files li {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  padding-inline-start: 8px;
+  border-inline-start: 1px solid var(--work-line);
+}
+.follow-episode-panel small {
+  color: var(--work-muted);
+}
+.follow-episode-message,
+.follow-episode-message p {
+  margin: 0;
+}
+.follow-episode-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.follow-episode-more {
+  justify-self: start;
+}

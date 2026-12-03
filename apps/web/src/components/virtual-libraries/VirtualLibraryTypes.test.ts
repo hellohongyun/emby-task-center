@@ -1,20 +1,9 @@
 import { fireEvent, render, screen } from "@testing-library/vue";
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import VirtualLibraryForm from "./VirtualLibraryForm.vue";
 import VirtualLibraryItems from "./VirtualLibraryItems.vue";
 import VirtualSourcePicker from "./VirtualSourcePicker.vue";
-import {
-  isSystemMarketSource,
-  marketSourceLabel,
-  tencentCategoryLabel,
-  tencentLastSuccessLabel,
-  tencentMissingEpisodeSummary,
-  tencentPlaybackLabel,
-  tencentPlaybackTone,
-  tencentRankSummary,
-  tencentSyncLabel,
-  tencentSyncTone,
-} from "./virtual-library-types";
+import { marketSourceLabel } from "./virtual-library-types";
 
 const movie = { itemId: "42", name: "周末电影", type: "Movie", year: 2026, imageTag: null };
 const series = { ...movie, itemId: "43", name: "周末剧集", type: "Series" };
@@ -154,71 +143,8 @@ it("waits for existing mappings before checking a changed library type", async (
   expect(screen.getByRole("button", { name: "保存媒体库" })).toBeDisabled();
 });
 
-describe("virtual market source and Tencent label helpers", () => {
-  it("labels system market sources without inventing one for local libraries", () => {
-    expect(marketSourceLabel("tencent")).toBe("腾讯视频系统");
-    expect(marketSourceLabel("tgtodrive")).toBe("系统自带");
-    expect(marketSourceLabel("local")).toBeNull();
-    expect(marketSourceLabel(undefined)).toBeNull();
-    expect(isSystemMarketSource("tencent")).toBe(true);
-    expect(isSystemMarketSource("tgtodrive")).toBe(true);
-    expect(isSystemMarketSource("local")).toBe(false);
-    expect(isSystemMarketSource(null)).toBe(false);
-  });
-
-  it("maps Tencent sync states to wording and existing status tones", () => {
-    expect(tencentSyncLabel("ok")).toBe("正常");
-    expect(tencentSyncLabel("partial")).toBe("部分更新失败");
-    expect(tencentSyncLabel("stale")).toBe("待更新");
-    expect(tencentSyncLabel("pending")).toBe("待同步");
-    expect(tencentSyncLabel(null)).toBe("待同步");
-    expect(tencentSyncTone("ok")).toBe("good");
-    expect(tencentSyncTone("partial")).toBe("warn");
-    expect(tencentSyncTone("stale")).toBe("warn");
-    expect(tencentSyncTone("pending")).toBe("muted");
-  });
-
-  it("maps viewer playback conclusions to labels and tones", () => {
-    expect(tencentPlaybackLabel("playable")).toBe("可播放");
-    expect(tencentPlaybackLabel("partial")).toBe("部分可播放");
-    expect(tencentPlaybackLabel("pending")).toBe("待核验");
-    expect(tencentPlaybackLabel("upcoming")).toBe("待上线");
-    expect(tencentPlaybackLabel("unavailable")).toBe("暂无可播放内容");
-    expect(tencentPlaybackTone("playable")).toBe("good");
-    expect(tencentPlaybackTone("partial")).toBe("warn");
-    expect(tencentPlaybackTone("pending")).toBe("warn");
-    expect(tencentPlaybackTone("upcoming")).toBe("muted");
-    expect(tencentPlaybackTone("unavailable")).toBe("muted");
-  });
-
-  it("localizes Tencent categories and keeps unknown categories readable", () => {
-    expect(tencentCategoryLabel("anime")).toBe("动漫");
-    expect(tencentCategoryLabel("tv")).toBe("电视剧");
-    expect(tencentCategoryLabel("movie")).toBe("电影");
-    expect(tencentCategoryLabel("variety")).toBe("综艺");
-    expect(tencentCategoryLabel("documentary")).toBe("纪录片");
-    expect(tencentCategoryLabel("unknown")).toBe("unknown");
-  });
-
-  it("formats last success times with an explicit not-yet-synced fallback", () => {
-    expect(tencentLastSuccessLabel(null)).toBe("尚未成功同步");
-    expect(tencentLastSuccessLabel("not-a-date")).toBe("时间未知");
-    expect(tencentLastSuccessLabel("2026-11-30T10:00:00.000Z")).toContain("2026");
-  });
-
-  it("summarizes single- and multi-board ranks and missing episode labels", () => {
-    expect(tencentRankSummary("anime", 3, [{ category: "anime", rank: 3 }])).toBe("动漫榜 #3");
-    expect(tencentRankSummary("anime", 3, null)).toBe("动漫榜 #3");
-    expect(
-      tencentRankSummary("tv", 2, [
-        { category: "tv", rank: 2 },
-        { category: "anime", rank: 5 },
-      ]),
-    ).toBe("电视剧 #2、动漫 #5");
-    expect(tencentMissingEpisodeSummary([])).toBe("");
-    expect(tencentMissingEpisodeSummary(["第 1 集", "第 2 集"])).toBe("第 1 集、第 2 集");
-    expect(tencentMissingEpisodeSummary(["第 1 集", "第 2 集", "第 3 集", "第 4 集"])).toBe(
-      "第 1 集、第 2 集、第 3 集 +1",
-    );
-  });
+it("labels the TgtoDrive market source", () => {
+  expect(marketSourceLabel("tgtodrive")).toBe("系统自带");
+  expect(marketSourceLabel("local")).toBeNull();
+  expect(marketSourceLabel(undefined)).toBeNull();
 });

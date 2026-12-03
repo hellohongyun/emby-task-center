@@ -104,13 +104,13 @@ test("Emby fixture is scanned and paged media appear through real API and UI", a
   expect(application.fixture.hits.some((hit) => hit.path === "/Items")).toBe(true);
 });
 
-test("retired bookmarks redirect to the dashboard and task APIs are unavailable", async () => {
-  for (const path of ["/login/tasks", "/login/missing-episodes"]) {
+test("retired bookmarks redirect to the dashboard and retired APIs are unavailable", async () => {
+  for (const path of ["/login/tasks", "/login/missing-episodes", "/login/tencent-video"]) {
     await page.goto(application.baseURL + path);
     await expect(page).toHaveURL(`${application.baseURL}/login`);
     await expect(page.getByRole("heading", { name: "数据总览", exact: true })).toBeVisible();
   }
-  const retiredButton = { name: /^(?:缺集(?:总览)?|任务(?:中心)?)$/ };
+  const retiredButton = { name: /^(?:缺集(?:总览)?|任务(?:中心)?|腾讯视频)$/ };
   await expect(page.getByRole("navigation", { name: "主导航" }).getByRole("button", retiredButton)).toHaveCount(0);
   await expect(page.getByRole("heading", { name: /^(?:媒体任务|近期任务)$/ })).toHaveCount(0);
   const dashboard = await context.request.get(`${application.baseURL}/api/dashboard`);
@@ -150,6 +150,14 @@ test("retired bookmarks redirect to the dashboard and task APIs are unavailable"
     ["DELETE", "/api/tasks/1"],
     ["GET", "/api/activity"],
     ["GET", "/api/tmdb/search?q=fixture"],
+    ["GET", "/api/tencent-anime"],
+    ["GET", "/api/tencent-anime/candidates"],
+    ["PUT", "/api/tencent-anime/settings"],
+    ["PUT", "/api/tencent-anime/example/match"],
+    ["POST", "/api/tencent-anime/sync"],
+    ["GET", "/api/virtual-library-market/tencent"],
+    ["POST", "/api/virtual-library-market/tencent/refresh"],
+    ["PUT", "/api/virtual-library-market/tencent/example"],
   ] as const) {
     const response = await context.request.fetch(application.baseURL + path, { method });
     expect(response.status(), `${method} ${path}`).toBe(404);

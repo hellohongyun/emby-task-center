@@ -1,0 +1,120 @@
+.follow-season {
+  --season-tone: var(--work-muted);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1.15fr);
+  align-items: center;
+  gap: 8px 16px;
+  min-width: 0;
+  padding: 12px 14px;
+}
+.follow-season + .follow-season {
+  border-top: 1px solid var(--work-line);
+}
+.follow-season:is([data-state="complete"], [data-state="catalog_complete"]) {
+  --season-tone: var(--work-accent);
+}
+.follow-season[data-state="missing"] {
+  --season-tone: var(--danger);
+}
+.follow-season[data-state="pending"] {
+  --season-tone: var(--warn);
+}
+.follow-season-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 8px;
+  min-width: 0;
+}
+.follow-season-title strong {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.follow-season-state,
+.follow-season-live {
+  padding: 3px 7px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--season-tone) 13%, var(--work-panel));
+  color: var(--season-tone);
+  font-size: 11px;
+  font-weight: 650;
+}
+.follow-season-live {
+  --season-tone: var(--work-accent);
+  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--season-tone) 29%, var(--work-line));
+}
+.follow-season-stock,
+.follow-season-detail {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  color: var(--work-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.follow-season-stock {
+  grid-column: 2;
+}
+.follow-season-detail {
+  grid-column: 3;
+}
+.follow-season[data-state="catalog_complete"] .follow-season-stock {
+  color: var(--text);
+  font-weight: 600;
+}
+.follow-season-notes {
+  display: grid;
+  gap: 3px;
+  line-height: 1.5;
+}
+.follow-season-source {
+  justify-self: start;
+  color: var(--work-accent);
+  text-underline-offset: 3px;
+}
+.follow-season-progress {
+  display: block;
+  appearance: none;
+  width: min(100%, 150px);
+  height: 5px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--season-tone) 18%, var(--work-panel));
+  accent-color: var(--work-accent);
+}
+.follow-season-progress::-webkit-progress-bar {
+  background: transparent;
+}
+.follow-season-progress::-webkit-progress-value {
+  background: var(--work-accent);
+  border-radius: 8px;
+}
+.follow-season-progress::-moz-progress-bar {
+  background: var(--work-accent);
+  border-radius: 8px;
+}
+.follow-missing {
+  color: var(--danger);
+}
+.follow-next {
+  color: var(--work-muted);
+}
+.follow-missing-extra {
+  grid-column: 1 / -1;
+  color: var(--work-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+@container (max-width: 530px) {
+  .follow-season {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 7px;
+  }
+  .follow-season-stock,
+  .follow-season-detail {
+    grid-column: 1;
+  }
+}

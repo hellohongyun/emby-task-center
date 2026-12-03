@@ -594,15 +594,18 @@ export function createEmbyClient(options: {
       const { baseUrl, apiKey } = credentials();
       if (!baseUrl || !apiKey) return null;
       try {
-        return await fetchImage(
-          `${baseUrl}/emby/Items/${encodeURIComponent(itemId)}/Images/${size}?maxWidth=300&quality=90`,
-          {
-            headers: { "X-Emby-Token": apiKey },
-            signal,
-            timeoutMs: 15_000,
-            allowUrl: (value) => new URL(value).origin === new URL(baseUrl).origin,
-          },
-        );
+        const url = new URL(baseUrl);
+        const basePath = url.pathname.replace(/\/+$/, "");
+        const apiPath = /\/emby$/i.test(basePath) ? basePath : `${basePath}/emby`;
+        url.pathname = `${apiPath}/Items/${encodeURIComponent(itemId)}/Images/${size}`;
+        url.search = new URLSearchParams({ maxWidth: "300", quality: "90" }).toString();
+        url.hash = "";
+        return await fetchImage(url.href, {
+          headers: { "X-Emby-Token": apiKey },
+          signal,
+          timeoutMs: 15_000,
+          allowUrl: (value) => new URL(value).origin === url.origin,
+        });
       } catch {
         return null;
       }

@@ -31,13 +31,6 @@ export const AddVirtualLibraryItemsSchema = z.strictObject({
   itemIds: z.array(z.string().trim().min(1)).min(1),
 });
 
-/**
- * 虚拟库来源：local＝用户或管理员手选成员；tencent＝腾讯榜单系统库，成员由后台自动维护。
- * 系统库不是私人库、不是管理员手选库，也不是 TgtoDrive 上游库。
- */
-export const VirtualLibrarySourceSchema = z.enum(["local", "tencent"]);
-export type VirtualLibrarySource = z.infer<typeof VirtualLibrarySourceSchema>;
-
 export interface VirtualLibrary {
   ownerMemberId?: number | null;
   ownerAdminId?: string | null;
@@ -53,10 +46,7 @@ export interface VirtualLibrary {
   posterImageTag?: string | null;
   posterAspectRatio?: number | null;
   /** 缺省视为 local，兼容旧数据。 */
-  source?: VirtualLibrarySource;
-  /** 系统库的稳定业务键；手选库为 null。 */
-  sourceKey?: string | null;
-  description?: string | null;
+  source?: "local";
 }
 
 export interface VirtualLibraryItem {

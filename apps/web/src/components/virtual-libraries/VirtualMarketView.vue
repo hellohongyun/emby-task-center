@@ -2,12 +2,9 @@
 import { computed, onMounted, ref } from "vue";
 import type { MarketLibrary } from "@emby-task-center/contracts/virtual-library-market";
 import { virtualLibraryRequests } from "../../composables/virtual-library-requests";
-import TencentMarketCard from "./TencentMarketCard.vue";
-import TencentMarketDetails from "./TencentMarketDetails.vue";
 import VirtualMarketDetails from "./VirtualMarketDetails.vue";
 import VirtualLibraryAuthor from "./VirtualLibraryAuthor.vue";
 import VirtualLibraryCover from "./VirtualLibraryCover.vue";
-import VirtualTencentSystemLibraries from "./VirtualTencentSystemLibraries.vue";
 import VirtualUpstreamMarket from "./VirtualUpstreamMarket.vue";
 import { marketSourceLabel } from "./virtual-library-types";
 const props = defineProps<{ personal?: boolean; requireAuth: () => void }>();
@@ -93,13 +90,6 @@ onMounted(load);
       :disabled="loading || pending.size > 0"
       @changed="load"
     />
-    <VirtualTencentSystemLibraries
-      v-if="!personal"
-      :base="base"
-      :require-auth="requireAuth"
-      :disabled="loading || pending.size > 0"
-      @changed="load"
-    />
     <p v-if="loadFailure" class="vm-feedback error" role="alert">{{ loadFailure }}</p>
     <p v-if="notice" class="vm-feedback good" role="status">{{ notice }}</p>
     <div class="vm-summary" aria-label="市场状态概览">
@@ -138,89 +128,75 @@ onMounted(load);
       <p>{{ libraries.length ? "尝试其他名称、作者或切换筛选条件。" : "可以先在「我的虚拟库」创建并上架一个库。" }}</p>
     </div>
     <div class="vm-grid">
-      <template v-for="library in visible" :key="library.id">
-        <TencentMarketCard
-          v-if="library.source === 'tencent'"
-          :library="library"
-          :base="base"
-          :pending="pending.has(library.id)"
-          :button-disabled="loading"
-          :failure="failures[library.id] ?? ''"
-          @toggle="toggle(library)"
-          @open="preview = library"
-        />
-        <article v-else class="vm-card" :aria-busy="pending.has(library.id)" :aria-label="library.name">
-          <button
-            type="button"
-            class="vm-card-preview"
-            :aria-label="`查看 ${library.name} 详情`"
-            @click="preview = library"
-          >
-            <VirtualLibraryCover
-              :name="library.name"
-              :src="
-                library.posterImageTag
-                  ? `${base}/${encodeURIComponent(library.id)}/poster?tag=${encodeURIComponent(library.posterImageTag)}`
-                  : undefined
-              "
-            />
-            <span class="vm-preview-label" aria-hidden="true">查看详情</span>
-          </button>
-          <div class="vm-card-body">
-            <span class="vm-status" :class="selfOwned(library) || library.enabled ? 'good' : 'muted'">{{
-              library.owned
-                ? "自己创建"
-                : library.canSubscribe === false
-                  ? "账号自有"
-                  : library.enabled
-                    ? "已启用"
-                    : "未启用"
-            }}</span>
-            <h2>
-              <button
-                type="button"
-                class="vm-title-preview"
-                :aria-label="`查看 ${library.name} 详情`"
-                @click="preview = library"
-              >
-                {{ library.name }}
-              </button>
-            </h2>
-            <span v-if="marketSourceLabel(library.source)" class="vm-status muted">{{
-              marketSourceLabel(library.source)
-            }}</span>
-            <p class="vm-card-author"><VirtualLibraryAuthor :library="library" /></p>
-            <p v-if="library.source === 'tgtodrive'" class="vm-card-hint">
-              系统自带媒体库，内容、名称和海报更新后同步展示。
-            </p>
-            <p v-if="library.owned" class="vm-card-hint">自己创建的库始终可见，可在「我的虚拟库」维护。</p>
-            <p v-else-if="library.canSubscribe === false" class="vm-card-hint">当前账号自有媒体库，始终可见。</p>
+      <article
+        v-for="library in visible"
+        :key="library.id"
+        class="vm-card"
+        :aria-busy="pending.has(library.id)"
+        :aria-label="library.name"
+      >
+        <button
+          type="button"
+          class="vm-card-preview"
+          :aria-label="`查看 ${library.name} 详情`"
+          @click="preview = library"
+        >
+          <VirtualLibraryCover
+            :name="library.name"
+            :src="
+              library.posterImageTag
+                ? `${base}/${encodeURIComponent(library.id)}/poster?tag=${encodeURIComponent(library.posterImageTag)}`
+                : undefined
+            "
+          />
+          <span class="vm-preview-label" aria-hidden="true">查看详情</span>
+        </button>
+        <div class="vm-card-body">
+          <span class="vm-status" :class="selfOwned(library) || library.enabled ? 'good' : 'muted'">{{
+            library.owned
+              ? "自己创建"
+              : library.canSubscribe === false
+                ? "账号自有"
+                : library.enabled
+                  ? "已启用"
+                  : "未启用"
+          }}</span>
+          <h2>
             <button
-              v-else
               type="button"
-              :class="library.enabled ? 'vm-button-secondary' : 'vm-button-primary'"
-              :disabled="pending.has(library.id) || loading"
-              :aria-pressed="library.enabled"
-              :aria-label="`${library.enabled ? '关闭媒体库' : '启用媒体库'}`"
-              @click="toggle(library)"
+              class="vm-title-preview"
+              :aria-label="`查看 ${library.name} 详情`"
+              @click="preview = library"
             >
-              {{ pending.has(library.id) ? "正在保存…" : library.enabled ? "关闭媒体库" : "启用媒体库" }}
+              {{ library.name }}
             </button>
-            <p v-if="failures[library.id]" class="vm-feedback error" role="alert">{{ failures[library.id] }}</p>
-          </div>
-        </article>
-      </template>
+          </h2>
+          <span v-if="marketSourceLabel(library.source)" class="vm-status muted">{{
+            marketSourceLabel(library.source)
+          }}</span>
+          <p class="vm-card-author"><VirtualLibraryAuthor :library="library" /></p>
+          <p v-if="library.source === 'tgtodrive'" class="vm-card-hint">
+            系统自带媒体库，内容、名称和海报更新后同步展示。
+          </p>
+          <p v-if="library.owned" class="vm-card-hint">自己创建的库始终可见，可在「我的虚拟库」维护。</p>
+          <p v-else-if="library.canSubscribe === false" class="vm-card-hint">当前账号自有媒体库，始终可见。</p>
+          <button
+            v-else
+            type="button"
+            :class="library.enabled ? 'vm-button-secondary' : 'vm-button-primary'"
+            :disabled="pending.has(library.id) || loading"
+            :aria-pressed="library.enabled"
+            :aria-label="`${library.enabled ? '关闭媒体库' : '启用媒体库'}`"
+            @click="toggle(library)"
+          >
+            {{ pending.has(library.id) ? "正在保存…" : library.enabled ? "关闭媒体库" : "启用媒体库" }}
+          </button>
+          <p v-if="failures[library.id]" class="vm-feedback error" role="alert">{{ failures[library.id] }}</p>
+        </div>
+      </article>
     </div>
-    <TencentMarketDetails
-      v-if="preview && preview.source === 'tencent'"
-      :key="preview.id"
-      :library="preview"
-      :base="base"
-      :require-auth="requireAuth"
-      @close="preview = null"
-    />
     <VirtualMarketDetails
-      v-else-if="preview"
+      v-if="preview"
       :key="preview.id"
       :library="preview"
       :base="base"

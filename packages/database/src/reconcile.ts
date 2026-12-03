@@ -1,5 +1,3 @@
-import { reconcileTencentAnime } from "./tencent-anime-reconcile";
-import { reconcileTencentSystemLibraries } from "./tencent-system-library-reconcile";
 import { reconcileMediaRequests } from "./media-requests-reconcile";
 import { reconcileRenewalOutbox } from "./renewal-outbox-reconcile";
 import { reconcileShare115 } from "./share-115-reconcile";
@@ -28,11 +26,9 @@ import { reconcileLogMetadata } from "./log-metadata-reconcile";
 import { preserveMissingEpisodeHistory } from "./missing-episode-history";
 
 export function applyPostMigrationReconciliation(database: AppDatabase): void {
-  reconcileTencentAnime(database);
   reconcileVirtualLibraries(database);
   reconcileVirtualLibraryMarket(database);
   reconcileUpstreamLibraryMarket(database);
-  reconcileTencentSystemLibraries(database);
   reconcileMediaRequests(database);
   reconcileShare115(database);
   reconcileRenewalOutbox(database);

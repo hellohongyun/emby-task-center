@@ -21,6 +21,7 @@ function setup(failed = false, issues: VirtualLibraryMappingIssue[] = []) {
   let added = false;
   let libraries = [library];
   const fetch = vi.fn(async (url: string, options?: RequestInit) => {
+    if (libraries.some((item) => url === `/api/follow/libraries/${item.id}`)) return json({ enabled: false });
     if (url === "/api/virtual-libraries/proxy" && options?.method === "PUT") {
       const config = JSON.parse(String(options.body));
       return json({
@@ -70,6 +71,10 @@ it("maps existing movies into a mixed library and removes only the mapping", asy
   await fireEvent.click(screen.getByRole("button", { name: "加入已选（1）" }));
   const content = screen.getByRole("region", { name: "已加入的内容" });
   expect(await within(content).findByText("周末电影")).toBeInTheDocument();
+  expect(within(content).getByAltText("周末电影 海报")).toHaveAttribute(
+    "src",
+    "/api/virtual-libraries/virtual-one/items/42/poster",
+  );
   expect(fetch).toHaveBeenCalledWith(
     "/api/virtual-libraries/virtual-one/items",
     expect.objectContaining({ method: "POST", body: JSON.stringify({ itemIds: ["42"] }) }),

@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import BetterSqlite3 from "better-sqlite3";
+import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { afterEach, describe, expect, it } from "vitest";
 import { createDatabase } from "./client";
@@ -73,8 +74,54 @@ describe("database migrations", () => {
       expect(database.db.select().from(libraryEpisodes).all()).toEqual([]);
       expect(database.db.select().from(libraryScanRuns).all()).toEqual([]);
       expect(database.db.select().from(logs).all()).toEqual([]);
+      expect(
+        database.db.all(sql`SELECT name FROM sqlite_master WHERE type = 'table' AND name GLOB 'tencent_*'`),
+      ).toEqual([]);
     } finally {
       database.close();
+    }
+  });
+
+  it("preserves retired catalog data when reopening an existing database", () => {
+    const directory = mkdtempSync(join(tmpdir(), "emby-task-center-retired-catalog-"));
+    directories.push(directory);
+    const path = join(directory, "catalog.db");
+    createDatabase(path).close();
+    const legacy = new BetterSqlite3(path);
+    try {
+      legacy.exec(`
+        ALTER TABLE virtual_libraries ADD COLUMN source_key TEXT;
+        ALTER TABLE virtual_libraries ADD COLUMN description TEXT;
+        INSERT INTO virtual_libraries (id, name, source, source_key, description, created_at, updated_at)
+        VALUES ('legacy-ranking', '历史榜单', 'tencent', 'tencent:hot', '旧简介', 'created', 'updated');
+        CREATE TABLE tencent_anime_settings (id INTEGER PRIMARY KEY, payload_json TEXT NOT NULL);
+        INSERT INTO tencent_anime_settings VALUES (1, '{"enabled":true}');
+        CREATE TABLE tencent_system_library_entries (
+          library_id TEXT NOT NULL REFERENCES virtual_libraries(id) ON DELETE CASCADE,
+          cid TEXT NOT NULL,
+          position INTEGER NOT NULL,
+          payload_json TEXT NOT NULL,
+          PRIMARY KEY (library_id, cid)
+        );
+        INSERT INTO tencent_system_library_entries VALUES ('legacy-ranking', 'work', 0, '{"rank":1}');
+      `);
+    } finally {
+      legacy.close();
+    }
+
+    const reopened = createDatabase(path);
+    try {
+      expect(reopened.db.all(sql`SELECT source, source_key, description FROM virtual_libraries`)).toEqual([
+        { source: "tencent", source_key: "tencent:hot", description: "旧简介" },
+      ]);
+      expect(reopened.db.all(sql`SELECT payload_json FROM tencent_anime_settings`)).toEqual([
+        { payload_json: '{"enabled":true}' },
+      ]);
+      expect(reopened.db.all(sql`SELECT payload_json FROM tencent_system_library_entries`)).toEqual([
+        { payload_json: '{"rank":1}' },
+      ]);
+    } finally {
+      reopened.close();
     }
   });
 

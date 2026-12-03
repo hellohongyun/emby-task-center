@@ -13,7 +13,7 @@ export type AppView =
   | "home"
   | "library"
   | "virtualLibraries"
-  | "tencentVideo"
+  | "follow"
   | "mediaRequests"
   | "share115"
   | "system"

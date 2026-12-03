@@ -1,6 +1,12 @@
 import { discardBody } from "../util/http";
 import type { TmdbClientOptions } from "./client";
 
+export class TmdbRequestTimeoutError extends Error {
+  constructor() {
+    super("TMDB request timed out.");
+  }
+}
+
 /** Bound the entire HTTP operation, including a stalled JSON response body. */
 export function createTmdbRequest(options: TmdbClientOptions) {
   const fetchImpl = options.fetchImpl ?? fetch;
@@ -16,9 +22,10 @@ export function createTmdbRequest(options: TmdbClientOptions) {
     let timer: ReturnType<typeof setTimeout>;
     const deadline = new Promise<never>((_resolve, reject) => {
       timer = setTimeout(() => {
-        controller.abort();
+        const error = new TmdbRequestTimeoutError();
+        controller.abort(error);
         discardBody(response);
-        reject(new Error("TMDB request timed out."));
+        reject(error);
       }, timeoutMs);
       timer.unref?.();
     });
@@ -33,7 +40,7 @@ export function createTmdbRequest(options: TmdbClientOptions) {
         });
         if (controller.signal.aborted) {
           discardBody(response);
-          throw new Error("TMDB request timed out.");
+          throw controller.signal.reason;
         }
         if (!response.ok) {
           discardBody(response);

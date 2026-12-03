@@ -59,7 +59,6 @@ export async function startIsolatedServer(
     additionalUpstreams?: string[];
     seedDatabase?: (databasePath: string) => void;
     qqAvatarFixture?: boolean;
-    tencentFixture?: boolean;
     smtpPort?: number;
   } = {},
 ) {
@@ -104,15 +103,12 @@ export async function startIsolatedServer(
 const original = globalThis.fetch;
 globalThis.fetch = (input, init) => {
   const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
-  // The client has a built-in TMDB key; route that upstream to explicit local fixtures.
-  if (url.origin === 'https://api.themoviedb.org') {
+  // The client has a built-in TMDB key; route both TMDB endpoints to explicit local fixtures.
+  if (url.origin === 'https://api.themoviedb.org' || url.origin === 'https://api.tmdb.org') {
     return original(${JSON.stringify(upstream.baseURL)} + '/tmdb' + url.pathname + url.search, init);
   }
   if (${JSON.stringify(options.qqAvatarFixture === true)} && url.origin === 'https://q1.qlogo.cn' && url.pathname === '/g') {
     return original(${JSON.stringify(upstream.baseURL)} + '/qq-avatar' + url.pathname + url.search, init);
-  }
-  if (${JSON.stringify(options.tencentFixture === true)} && url.origin === 'https://pbaccess.video.qq.com') {
-    return original(${JSON.stringify(upstream.baseURL)} + '/tencent' + url.pathname + url.search, init);
   }
   if (!${JSON.stringify([upstream.baseURL, ...(options.additionalUpstreams ?? [])])}.includes(url.origin)) {
     appendFileSync(${JSON.stringify(blockedPath)}, url.origin + url.pathname + '\\n');

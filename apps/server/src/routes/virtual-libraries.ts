@@ -15,6 +15,8 @@ import { createVirtualLibrarySource, VirtualLibrarySourceError } from "../virtua
 import { VirtualLibraryTypeMismatchError } from "../virtual-libraries/type-validation";
 import { repairVirtualMappings } from "../virtual-libraries/mapping-repair";
 import { registerVirtualLibraryPosterRoutes } from "./virtual-library-posters";
+import { registerVirtualLibraryItemPosters } from "./virtual-library-item-posters";
+import type { EmbyClient } from "../integrations/emby-client";
 
 const sourceQuerySchema = z.object({
   searchTerm: z.string().optional(),
@@ -34,6 +36,7 @@ export function registerVirtualLibraryRoutes(
     storeForRequest?: (request: Request) => VirtualLibraryStore;
     sourceForRequest?: (request: Request) => ReturnType<typeof createVirtualLibrarySource>;
     prepareCreate?: (request: Request) => Promise<((id: string) => void) | undefined>;
+    readItemPoster?: EmbyClient["image"];
   },
 ): void {
   const defaultStore = createVirtualLibraryStore(options.database);
@@ -41,6 +44,7 @@ export function registerVirtualLibraryRoutes(
   const sourceFor = options.sourceForRequest ?? (() => options.source ?? createVirtualLibrarySource(options.database));
   const base = options.base ?? "/api/virtual-libraries";
   registerVirtualLibraryPosterRoutes(app, storeFor, base);
+  if (options.readItemPoster) registerVirtualLibraryItemPosters(app, defaultStore, options.readItemPoster);
   function fail(response: Response, error: unknown) {
     if (error instanceof VirtualLibraryNotFoundError) {
       response.status(404).json({ error: "virtual_library_not_found", message: error.message });

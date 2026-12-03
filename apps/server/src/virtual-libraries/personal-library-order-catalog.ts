@@ -68,7 +68,6 @@ export async function personalLibraryOrderCatalog(
         name: library.name,
         posterImageTag: library.posterImageTag,
         kind: own.has(viewIdentity(library.id)) ? ("owned" as const) : ("subscribed" as const),
-        ...(library.source === "tencent" ? { source: "tencent" as const, marketId: library.id } : {}),
       })),
   ];
   const unique = [...new Map(items.map((item) => [viewIdentity(item.id), item])).values()];

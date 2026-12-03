@@ -21,7 +21,7 @@ export const VIEW_SEGMENTS: ReadonlyArray<{ view: AppView; segment: string; labe
   { view: "home", segment: "", label: "总览" },
   { view: "library", segment: "library", label: "媒体库" },
   { view: "virtualLibraries", segment: "virtual-libraries", label: "虚拟库与市场" },
-  { view: "tencentVideo", segment: "tencent-video", label: "腾讯视频" },
+  { view: "follow", segment: "follow", label: "追更" },
   { view: "mediaRequests", segment: "media-requests", label: "求片与补集" },
   { view: "share115", segment: "115-shares", label: "115 转存" },
   { view: "system", segment: "system", label: "系统状态" },
@@ -39,6 +39,7 @@ export const VIEW_SEGMENTS: ReadonlyArray<{ view: AppView; segment: string; labe
 export const VIEW_REDIRECTS: ReadonlyArray<{ segment: string; target: string; query?: Record<string, string> }> = [
   { segment: "missing-episodes", target: ADMIN_PREFIX },
   { segment: "tasks", target: ADMIN_PREFIX },
+  { segment: "tencent-video", target: ADMIN_PREFIX },
   // 回收站整条链路（页面 + 接口 + 播放记录同步）已删除，旧书签回总览。
   { segment: "recycle", target: ADMIN_PREFIX },
   // 审计日志已并入日志页的 Tab；旧书签带着 Tab 一起跳过去。
@@ -100,11 +101,11 @@ export function createAppRouter(): Router {
         children: [
           { path: "", component: () => import("./views/DashboardPage.vue") },
           { path: "library", component: () => import("./views/LibraryPage.vue") },
-          { path: "tencent-video", component: () => import("./views/TencentVideoPage.vue") },
           {
             path: "virtual-libraries",
             component: () => import("./components/virtual-libraries/VirtualLibraryWorkspace.vue"),
           },
+          { path: "follow", component: () => import("./views/FollowPage.vue") },
           { path: "media-requests", component: () => import("./views/MediaRequestsPage.vue") },
           { path: "115-shares", component: () => import("./views/Share115Page.vue") },
           { path: "system", component: () => import("./views/SystemPage.vue") },

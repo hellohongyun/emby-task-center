@@ -2,7 +2,6 @@ export function describeRequest(method: string, path: string): string {
   if (method === "POST" && path === "/api/auth/login") return "登录";
   if (method === "POST" && path === "/api/auth/logout") return "退出登录";
   if (path.startsWith("/api/library")) return "媒体库操作";
-  if (path.startsWith("/api/tencent-anime")) return "腾讯视频操作";
   if (method === "GET" && path === "/api/system/status") return "读取系统状态";
   if (path.startsWith("/api/integrations")) return "外部集成操作";
   if (path.startsWith("/api/webhooks")) {

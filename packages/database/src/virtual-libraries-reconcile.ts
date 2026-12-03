@@ -40,4 +40,16 @@ export function reconcileVirtualLibraries(database: AppDatabase): void {
     image_tag TEXT NOT NULL,
     updated_at TEXT NOT NULL
   )`);
+  database.run(sql`CREATE TABLE IF NOT EXISTS virtual_library_follow (
+    library_id TEXT PRIMARY KEY NOT NULL REFERENCES virtual_libraries(id) ON DELETE CASCADE,
+    enabled INTEGER NOT NULL DEFAULT 0,
+    revision INTEGER NOT NULL DEFAULT 0,
+    overrides_json TEXT NOT NULL DEFAULT '{}',
+    works_json TEXT NOT NULL DEFAULT '[]',
+    result_scope TEXT,
+    inventory_key TEXT,
+    checked_at TEXT,
+    next_check_at TEXT,
+    error TEXT
+  )`);
 }

@@ -45,10 +45,8 @@ import { createVirtualLibraryMarketService } from "./virtual-libraries/market-se
 import { registerVirtualLibraryRoutes } from "./routes/virtual-libraries";
 import { registerVirtualLibraryProxyRoutes } from "./routes/virtual-library-proxy";
 import type { VirtualLibraryProxy } from "./virtual-libraries/proxy";
-import { registerTencentAnimeRoutes } from "./routes/tencent-anime";
-import { registerTencentSystemLibraryRoutes } from "./routes/tencent-system-libraries";
-import type { TencentAnimeService } from "./tencent/service";
-import type { TencentSystemLibraryService } from "./virtual-libraries/tencent-system/service";
+import { registerFollowRoutes } from "./routes/follow";
+import type { FollowService } from "./follow/service";
 
 export interface AppLogger {
   info(event: LogEvent): void;
@@ -58,10 +56,8 @@ export interface AppLogger {
 }
 
 export interface AppOptions {
-  tencentAnime?: TencentAnimeService;
-  /** 腾讯榜单系统虚拟库：市场与后台管理接口；成员由后台快照维护。 */
-  tencentSystemLibraries?: TencentSystemLibraryService;
   virtualLibraryProxy?: VirtualLibraryProxy;
+  follow?: FollowService;
   database: AppDatabase;
   auth: SessionOptions;
   authLimits?: AuthLimitOptions;
@@ -164,8 +160,10 @@ export function createApp(options: AppOptions) {
   registerAdminMediaRequestRoutes(app, { database: options.database });
   registerAdminShare115Routes(app, share115Routes);
   registerVirtualLibraryProxyRoutes(app, options.database, options.virtualLibraryProxy);
+  if (options.follow) registerFollowRoutes(app, options.follow);
   registerVirtualLibraryRoutes(app, {
     database: options.database,
+    readItemPoster: options.integrationServices?.emby.image,
     prepareCreate: () =>
       prepareCreatedLibraryOrder(
         options.database,
@@ -184,15 +182,8 @@ export function createApp(options: AppOptions) {
     logger: options.logger,
   });
   // 「内容与偏好」接口：原先被 submission 路由顺带挂载，现各自注册。
-  // （追更任务管理 follow-tasks 已随追更功能整体下线，2026-09）
   registerAdminContentRoutes(app, { database: options.database });
   registerAdminTrendingRoutes(app, { service: options.trending });
-  if (options.tencentAnime) registerTencentAnimeRoutes(app, options.tencentAnime);
-  if (options.tencentSystemLibraries)
-    registerTencentSystemLibraryRoutes(app, {
-      database: options.database,
-      service: options.tencentSystemLibraries,
-    });
   registerLibraryRoutes(app, {
     library: options.library,
     database: options.database,
@@ -220,8 +211,11 @@ export function createApp(options: AppOptions) {
   registerSettingsRoutes(app, options.database, {
     onApplied: async (updated) => {
       refreshRuntimeSettings(options.database);
-      if (updated.some((key) => key === "emby.enabled" || key === "emby.baseUrl" || key === "emby.apiKey"))
-        options.onEmbySettingsChanged?.();
+      const embyChanged = updated.some(
+        (key) => key === "emby.enabled" || key === "emby.baseUrl" || key === "emby.apiKey",
+      );
+      if (embyChanged) options.onEmbySettingsChanged?.();
+      if (embyChanged || updated.includes("tmdb.token")) options.follow?.recheck();
     },
   });
 

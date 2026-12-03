@@ -72,7 +72,7 @@ describe("router", () => {
     await router.push("/login/recycle");
     await router.isReady();
     expect(router.currentRoute.value.path).toBe("/login");
-    for (const path of ["/login/tasks", "/login/missing-episodes"]) {
+    for (const path of ["/login/tasks", "/login/missing-episodes", "/login/tencent-video"]) {
       await router.push(path);
       expect(router.currentRoute.value.path).toBe("/login");
       expect(viewFromRoute(router.currentRoute.value)).toBe("home");

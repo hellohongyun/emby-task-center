@@ -154,9 +154,7 @@ export function registerPersonalLibraryOrderRoutes(
         name: library.name,
         kind: "subscribed" as const,
         ...(library.posterImageTag ? { posterImageTag: library.posterImageTag } : {}),
-        ...(library.source === "tgtodrive" || library.source === "tencent"
-          ? { marketId: library.id, source: library.source }
-          : {}),
+        ...(library.source === "tgtodrive" ? { marketId: library.id, source: library.source } : {}),
         ...(externalByMarket.get(library.id)?.sourceGuid
           ? { guid: externalByMarket.get(library.id)!.sourceGuid! }
           : {}),

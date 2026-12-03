@@ -1,18 +1,15 @@
 import type { VirtualLibrary, VirtualLibraryItem } from "./virtual-library";
-import type { TencentSystemLibraryDetails, TencentSystemMarketSummary } from "./tencent-system-library";
 
 /** The application currently has one administrator principal, independent of its login name. */
 export const VIRTUAL_LIBRARY_ADMIN_OWNER = "primary-admin";
 export interface MarketLibrary extends Omit<VirtualLibrary, "source"> {
-  source?: "local" | "tgtodrive" | "tencent";
+  source?: "local" | "tgtodrive";
   playbackId?: string;
   authorName: string;
   authorAvatarUrl?: string | null;
   owned: boolean;
   enabled: boolean;
   canSubscribe?: boolean;
-  /** 腾讯榜单系统库的同步与在榜数量；不含账号级可播放数量。 */
-  tencent?: TencentSystemMarketSummary;
 }
 export interface MarketUserLibrary extends VirtualLibrary {
   ownerEmail: string | null;
@@ -25,8 +22,6 @@ export interface MarketLibraryDetails {
   total: number;
   startIndex: number;
   limit: number;
-  /** 腾讯系统库详情的分页片单与当前查看者可播放状态。 */
-  tencent?: TencentSystemLibraryDetails;
 }
 export interface MarketDefaults {
   libraryIds: string[];
@@ -38,7 +33,7 @@ export interface LibraryOrderItem {
   kind: "native" | "owned" | "subscribed";
   posterImageTag?: string | null;
   marketId?: string;
-  source?: "local" | "tgtodrive" | "tencent";
+  source?: "local" | "tgtodrive";
 }
 export interface LibraryOrderView {
   items: LibraryOrderItem[];

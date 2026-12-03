@@ -1,11 +1,12 @@
 import { createApp } from "./app";
+import { createHash } from "node:crypto";
 import { writeSync } from "node:fs";
 import { installFatalErrorHandlers } from "./fatal-errors";
 import { readBootstrapEnv } from "./bootstrap/env";
 import { startRuntime } from "./scheduling/runtime";
 import { ensureDefaultAdminAccount, verifyAdminCredentials } from "./settings/admin-account";
 import { migrateLegacyConfig } from "./settings/legacy-migration";
-import { ensureSessionSecret, readSettings, redactSecrets, seedSettingsFromEnv } from "./settings/store";
+import { ensureSessionSecret, readSetting, readSettings, redactSecrets, seedSettingsFromEnv } from "./settings/store";
 import { createDatabase } from "@emby-task-center/database/client";
 import { createLibraryService } from "./library/service";
 import { createEmbyScan } from "./library/emby-scanner";
@@ -23,12 +24,8 @@ import { drainQqAvatarSync } from "./subscriptions/member-qq-avatar";
 import { startShare115Worker } from "./share-115/worker";
 import { isDevelopmentMode } from "./settings/development-mode";
 import { privateDiagnosticMessage } from "./virtual-libraries/private-diagnostics";
-import { createTencentSource } from "./tencent/source";
-import { createTencentAnimeService } from "./tencent/service";
-import { createTencentIdentityProvider } from "./tencent/identity-provider";
-import { startTencentAnimeRuntime } from "./scheduling/tencent-anime";
-import { createTencentSystemLibraryService } from "./virtual-libraries/tencent-system/service";
-import { startTencentSystemLibraryRuntime } from "./scheduling/tencent-system-libraries";
+import { createFollowService } from "./follow/service";
+import { createFollowInspector } from "./follow/inspect";
 
 // P3：bootstrap 变量集中解析（其余配置一律来自数据库设置）。
 const bootstrap = readBootstrapEnv();
@@ -95,6 +92,25 @@ const library = createLibraryService(createEmbyRootsSource(emby), createEmbyScan
   logger,
 });
 const tmdb = createTmdbClient({ token: settings["tmdb.token"] });
+const follow = createFollowService({
+  database: database.db,
+  connectionScope: () => {
+    const live = getRuntimeSettings();
+    return createHash("sha256")
+      .update(JSON.stringify([live.embyEnabled, live.embyBaseUrl, live.embyApiKey]))
+      .digest("hex");
+  },
+  inspect: createFollowInspector(() => {
+    const live = getRuntimeSettings();
+    if (!live.embyEnabled || !live.embyBaseUrl || !live.embyApiKey) throw new Error("follow_emby_unavailable");
+    return {
+      embyBaseUrl: live.embyBaseUrl,
+      embyApiKey: live.embyApiKey,
+      tmdbToken: readSetting(database.db, "tmdb.token"),
+    };
+  }),
+  reportFailure: () => logger.warn({ event: "follow_check_failed", module: "follow", message: "虚拟库追更检查失败" }),
+});
 // TgtoDrive 执行 115 转存，应用记录提交与处理结果。
 // 并发限播由会话看门狗执行（见 scheduling/runtime.ts），不在请求层拦截。
 // 旧版 AI 通知/队列（LitePan + AI 自动化）已移除。
@@ -105,44 +121,6 @@ const trendingService = createTrendingService({
   tmdbToken: settings["tmdb.token"],
   log: (event, message) => logger.info({ event, message: message ?? event }),
 });
-const tencentAnime = createTencentAnimeService({
-  database: database.db,
-  source: createTencentSource(),
-  identityProvider: createTencentIdentityProvider(emby, settings["tmdb.token"] ? tmdb : undefined),
-  inventoryCache: true,
-  inventoryPolicy: () => ({
-    enabled: getRuntimeSettings().embyEnabled && emby.configured,
-    maxAgeMs:
-      Math.max(
-        60,
-        15 +
-          2 *
-            (settings["library.scanIntervalMinutes"] > 0
-              ? settings["library.scanMode"] === "fixed"
-                ? settings["library.scanIntervalMinutes"]
-                : settings["library.idleScanIntervalMinutes"]
-              : 0),
-      ) * 60_000,
-  }),
-  log: (entry) => {
-    const event = { ...entry, module: "tencent-video" };
-    if (entry.event.endsWith("failed")) logger.warn(event);
-    else logger.info(event);
-  },
-});
-
-// 腾讯榜单系统虚拟库：复用上面腾讯服务的分类快照（同一套采集、智能匹配与库存结论），
-// 只把「当前在榜 + 可靠关联 + 实际可播放」的成员发布为共享快照，播放器读取时再按账号权限过滤。
-const tencentSystemLibraries = createTencentSystemLibraryService({
-  database: database.db,
-  readCatalog: (category) => tencentAnime.catalogSnapshot(category),
-  log: (entry) => {
-    const event = { ...entry, module: "virtual-library" };
-    if (entry.event.endsWith("failed")) logger.warn(event);
-    else logger.info(event);
-  },
-});
-tencentSystemLibraries.ensureInitialized();
 
 // 保存即生效：SMTP 参数每次发信时从运行时快照现取（与 Emby 客户端同一套机制）。
 // 以前是启动时读一次快照，后台配好 SMTP 后状态卡片仍显示"未配置"、测试邮件也发不出去，直到重启。
@@ -194,8 +172,7 @@ const virtualLibraryProxy = createVirtualLibraryProxy({
   },
 });
 const app = createApp({
-  tencentAnime,
-  tencentSystemLibraries,
+  follow,
   virtualLibraryProxy,
   database: database.db,
   auth: {
@@ -261,30 +238,19 @@ const server = app.listen(port, () => {
   });
 });
 trendingService.start();
-const tencentRuntime = startTencentAnimeRuntime(tencentAnime, () => {
-  logger.warn({ event: "tencent_anime_check_failed", module: "tencent-video", message: "腾讯视频同步检查失败" });
-});
-const tencentSystemRuntime = startTencentSystemLibraryRuntime(tencentSystemLibraries, () => {
-  logger.warn({
-    event: "tencent_system_libraries_check_failed",
-    module: "virtual-library",
-    message: "腾讯榜单系统库成员更新检查失败",
-  });
-});
+follow.start();
 void virtualLibraryProxy.start();
 
 installShutdown({
   server,
   stopRuntime: () => {
-    tencentRuntime.stop();
-    tencentSystemRuntime.stop();
     runtime.stop();
+    follow.stop();
     avatarRefresh.stop();
     share115.stop();
   },
   cleanup: [
-    { name: "tencent_anime", close: () => tencentAnime.close() },
-    { name: "tencent_system_libraries", close: () => tencentSystemLibraries.close() },
+    { name: "follow", close: () => follow.idle() },
     { name: "virtual_library_proxy", close: () => virtualLibraryProxy.close() },
     { name: "public_library", close: () => app.locals.closePublicLibrary?.() },
     { name: "library", close: () => library.close?.() },

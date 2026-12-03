@@ -227,16 +227,14 @@ export function createVirtualProxyHandler(
         detail?.[1] ??
         (section ? ownedLatestLibraryId(decodeURIComponent(section[1]), store) : undefined);
       if (request.method === "GET" && virtualId && store.get(virtualId)) {
-        // 腾讯系统库成员由后台快照维护；播放器请求不按单个账号的可见结果改写共享成员。
-        if (store.get(virtualId)?.source !== "tencent")
-          await repairMappings(
-            virtualId,
-            request,
-            url,
-            context.upstream,
-            (target) => upstreamJson(context, target),
-            context.signal,
-          );
+        await repairMappings(
+          virtualId,
+          request,
+          url,
+          context.upstream,
+          (target) => upstreamJson(context, target),
+          context.signal,
+        );
       }
       if (
         await handleVirtualQuery({

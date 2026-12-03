@@ -30,7 +30,6 @@ const viewport = ref<HTMLElement>();
 const expanded = ref<number>();
 const levelLabels: Record<LogLevel, string> = { info: "信息", warn: "警告", error: "错误" };
 const moduleLabels: Record<string, string> = {
-  "tencent-video": "腾讯视频",
   "qq-avatar": "QQ 头像同步",
   "member-registration": "会员注册",
   "library-scan": "媒体库扫描",

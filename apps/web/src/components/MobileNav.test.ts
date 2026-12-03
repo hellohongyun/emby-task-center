@@ -10,16 +10,17 @@ describe("MobileNav", () => {
     expect(view.emitted().view).toEqual([["home"], ["library"]]);
     expect(screen.queryByRole("button", { name: "任务", hidden: true })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "缺集", hidden: true })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "追更", hidden: true })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "发布任务", hidden: true })).not.toBeInTheDocument();
   });
 
   it("opens the more menu and routes every desktop view", async () => {
     const view = render(MobileNav);
     await fireEvent.click(screen.getByRole("button", { name: "更多菜单", hidden: true }));
+    expect(screen.queryByRole("button", { name: "腾讯视频", hidden: true })).not.toBeInTheDocument();
 
     for (const [name, key] of [
-      ["腾讯视频", "tencentVideo"],
+      ["虚拟库与市场", "virtualLibraries"],
+      ["追更", "follow"],
       ["系统状态", "system"],
       ["系统设置", "config"],
     ] as const) {

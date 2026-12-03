@@ -2,6 +2,7 @@
 import SvgIcon from "@jamescoyle/vue-icon";
 import {
   mdiAccountGroup,
+  mdiCalendarClockOutline,
   mdiClose,
   mdiCloudDownloadOutline,
   mdiDatabaseSearchOutline,
@@ -25,8 +26,8 @@ const props = withDefaults(defineProps<{ view?: AppView; memberMode?: boolean }>
 const emit = defineEmits<{ view: [view: AppView]; logout: [] }>();
 const moreOpen = ref(false);
 const allMoreItems: { key: AppView; label: string; icon: string }[] = [
-  { key: "tencentVideo", label: "腾讯视频", icon: mdiDatabaseSearchOutline },
   { key: "virtualLibraries", label: "虚拟库与市场", icon: mdiDatabaseSearchOutline },
+  { key: "follow", label: "追更", icon: mdiCalendarClockOutline },
   { key: "submissions", label: "会员与运营", icon: mdiAccountGroup },
   { key: "libraryOrder", label: "默认媒体库顺序", icon: mdiSortVariant },
   { key: "mediaRequests", label: "求片与补集", icon: mdiPlaylistPlus },

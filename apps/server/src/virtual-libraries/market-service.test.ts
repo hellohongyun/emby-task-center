@@ -1,7 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { createDatabase, type DatabaseHandle } from "@emby-task-center/database/client";
-import { concurrencyEscalationState, submissionUsers } from "@emby-task-center/database/schema";
+import {
+  appSettings,
+  concurrencyEscalationState,
+  submissionUsers,
+  virtualLibraries,
+  virtualLibraryItems,
+  virtualLibrarySubscriptions,
+} from "@emby-task-center/database/schema";
 import { createVirtualLibraryStore } from "./store";
 import { createVirtualLibraryMarketService } from "./market-service";
 
@@ -88,6 +95,33 @@ describe("market ownership and live access", () => {
     expect(() => service.saveDefaults({ libraryIds: [adminId], adminEmbyUserId: null })).toThrow(
       "market_library_unavailable",
     );
+  });
+  it("omits retired library rows and preferences while preserving their stored data", () => {
+    service.publication({ memberId: alice }, id, true);
+    service.publication({ adminId: "primary-admin" }, adminId, true);
+    service.subscribe(`member:${bob}`, id, true);
+    service.saveDefaults({ libraryIds: [id, adminId], adminEmbyUserId: null });
+    db.db.update(virtualLibraries).set({ source: "tencent" }).where(eq(virtualLibraries.id, id)).run();
+
+    const store = createVirtualLibraryStore(db.db, { all: true });
+    expect(store.list().map((library) => library.id)).toEqual([adminId]);
+    expect(store.get(id)).toBeUndefined();
+    expect(() => store.listItems(id)).toThrow("虚拟媒体库不存在");
+    expect(store.remove(id)).toBe(false);
+    expect(service.list({ memberId: bob }).map((library) => library.id)).toEqual([adminId]);
+    expect(service.resolveAccess("bob")?.visibleLibraryIds).toEqual([]);
+    expect(service.readDefaults().libraryIds).toEqual([adminId]);
+    expect(service.patchDefaults({ libraryIds: [adminId] }).libraryIds).toEqual([adminId]);
+    expect(() => service.subscribe(`member:${bob}`, id, false)).toThrow("virtual_library_not_found");
+    store.removeItemEverywhere("film");
+
+    expect(db.db.select().from(virtualLibraries).where(eq(virtualLibraries.id, id)).get()?.source).toBe("tencent");
+    expect(db.db.select().from(virtualLibraryItems).where(eq(virtualLibraryItems.libraryId, id)).get()?.itemId).toBe(
+      "film",
+    );
+    expect(db.db.select().from(virtualLibrarySubscriptions).get()?.enabled).toBe(true);
+    const stored = db.db.select().from(appSettings).where(eq(appSettings.key, "virtualLibraryMarket.defaults")).get();
+    expect(JSON.parse(stored?.value ?? "{}").libraryIds).toEqual([adminId, id]);
   });
   it("requires explicit administrator Emby binding and merges overlapping member access", () => {
     service.publication({ adminId: "primary-admin" }, adminId, true);

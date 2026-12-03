@@ -78,7 +78,6 @@ test("market publication, subscriptions, personal order, admin inspection and re
     await expect(cover).toHaveAttribute("src", /\/poster\?tag=/);
     await expect.poll(() => cover.evaluate((image: HTMLImageElement) => image.naturalHeight)).toBe(240);
     await expect(cover).toHaveCSS("object-fit", "contain");
-    // 市场上还有后台自动创建的腾讯榜单系统库，操作范围限定到本用例上架的手选库卡片。
     const sharedCard = otherPage.getByRole("article", { name: "同源市场精选" });
     await sharedCard.getByRole("button", { name: "启用媒体库", exact: true }).click();
     await expect(sharedCard.getByRole("button", { name: "关闭媒体库", exact: true })).toBeVisible();

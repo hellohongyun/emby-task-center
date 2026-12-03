@@ -6,9 +6,15 @@ import type {
   VirtualLibraryMappingIssue,
 } from "@emby-task-center/contracts/virtual-library";
 import { posterUrlFor } from "../../library/work-groups";
-import { incompatibleItems, incompatibleMessage, itemTypeLabel } from "./virtual-library-types";
+import {
+  incompatibleItems,
+  incompatibleMessage,
+  itemTypeLabel,
+  virtualLibraryItemPosterUrl,
+} from "./virtual-library-types";
 const props = withDefaults(
   defineProps<{
+    libraryId?: string;
     items: VirtualLibraryItem[];
     personal?: boolean;
     issues?: VirtualLibraryMappingIssue[];
@@ -22,14 +28,19 @@ const conflicts = computed(() => incompatibleItems(props.collectionType, props.i
 const emit = defineEmits<{ remove: [id: string]; refresh: [] }>();
 const failedPosters = reactive(new Set<string>());
 function posterKey(item: VirtualLibraryItem) {
-  return `${item.itemId}:${item.imageTag ?? ""}`;
+  return JSON.stringify([props.personal, props.libraryId, item.itemId, item.imageTag]);
 }
-function poster(item: VirtualLibraryItem) {
-  return /^\d+$/.test(item.itemId) && item.imageTag && !failedPosters.has(posterKey(item))
-    ? props.personal
+function poster(item: VirtualLibraryItem): string | null {
+  if (failedPosters.has(posterKey(item))) return null;
+  if (props.libraryId && !props.personal) {
+    return virtualLibraryItemPosterUrl(props.libraryId, item.itemId, item.imageTag);
+  }
+  if (/^\d+$/.test(item.itemId) && item.imageTag) {
+    return props.personal
       ? `/api/public/emby-poster?id=${encodeURIComponent(item.itemId)}`
-      : posterUrlFor(`emby:${item.itemId}`)
-    : undefined;
+      : posterUrlFor(`emby:${item.itemId}`);
+  }
+  return null;
 }
 </script>
 
@@ -57,6 +68,7 @@ function poster(item: VirtualLibraryItem) {
       <li v-for="item in items" :key="item.itemId" class="poster-card">
         <img
           v-if="poster(item)"
+          :key="posterKey(item)"
           :src="poster(item)!"
           :alt="`${item.name} 海报`"
           loading="lazy"

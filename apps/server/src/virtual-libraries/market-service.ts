@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import type { AppDatabase } from "@emby-task-center/database/client";
 import {
   appSettings,
@@ -16,7 +16,6 @@ import { createVirtualLibraryStore } from "./store";
 import { memberAccessError } from "../subscriptions/member-access";
 import { privateIdentity } from "./private-access";
 import { createUpstreamLibraryMarketService } from "./upstream-market-service";
-import { tencentSystemMarketSummary } from "./tencent-system/summary";
 
 export const adminMarketSubscriber = "admin:primary-admin";
 export type MarketActor = { memberId?: number; adminId?: string };
@@ -52,7 +51,7 @@ export function createVirtualLibraryMarketService(database: AppDatabase) {
       .onConflictDoUpdate({ target: appSettings.key, set: row })
       .run();
   }
-  function readDefaults(): MarketDefaults {
+  function storedDefaults(): MarketDefaults {
     const value = readValue(defaultsKey) as Partial<MarketDefaults> | null;
     return {
       libraryIds: Array.isArray(value?.libraryIds)
@@ -61,6 +60,22 @@ export function createVirtualLibraryMarketService(database: AppDatabase) {
       adminEmbyUserId: typeof value?.adminEmbyUserId === "string" ? value.adminEmbyUserId : null,
     };
   }
+  function legacyLibraryIds() {
+    return new Set(
+      database
+        .select({ id: virtualLibraries.id })
+        .from(virtualLibraries)
+        .where(ne(virtualLibraries.source, "local"))
+        .all()
+        .map(({ id }) => id),
+    );
+  }
+  function readDefaults(): MarketDefaults {
+    const value = storedDefaults();
+    if (!value.libraryIds.length) return value;
+    const legacyIds = legacyLibraryIds();
+    return { ...value, libraryIds: value.libraryIds.filter((id) => !legacyIds.has(id)) };
+  }
   function owned(library: VirtualLibrary, actor: MarketActor) {
     return (
       (actor.memberId !== undefined && library.ownerMemberId === actor.memberId) ||
@@ -68,8 +83,6 @@ export function createVirtualLibraryMarketService(database: AppDatabase) {
     );
   }
   function authorAvailable(library: VirtualLibrary) {
-    // 腾讯榜单系统库由后台维护，不依赖任何普通会员的账号状态。
-    if (library.source === "tencent") return true;
     if (library.ownerAdminId === "primary-admin") return true;
     if (library.ownerMemberId == null) return false;
     const member = database.select().from(submissionUsers).where(eq(submissionUsers.id, library.ownerMemberId)).get();
@@ -101,14 +114,14 @@ export function createVirtualLibraryMarketService(database: AppDatabase) {
   }
   function subscriberFor(actor: MarketActor) {
     if (actor.memberId !== undefined) return `member:${actor.memberId}`;
-    const binding = readDefaults().adminEmbyUserId;
+    const binding = storedDefaults().adminEmbyUserId;
     const member = binding ? memberForEmby(binding) : undefined;
     return member ? `member:${member.id}` : adminMarketSubscriber;
   }
   function effectiveOwnIds(actor: MarketActor) {
     const embyId =
       actor.memberId === undefined
-        ? readDefaults().adminEmbyUserId
+        ? storedDefaults().adminEmbyUserId
         : database.select().from(submissionUsers).where(eq(submissionUsers.id, actor.memberId)).get()?.embyUserId;
     return new Set([
       ...store
@@ -121,35 +134,19 @@ export function createVirtualLibraryMarketService(database: AppDatabase) {
   function list(actor: MarketActor): MarketLibrary[] {
     const ownIds = effectiveOwnIds(actor);
     const subscriberId = subscriberFor(actor);
-    const tencentSummaries = tencentSystemMarketSummary(database);
     return [
       ...store
         .list()
         .filter(available)
         .map((library) => {
-          const tencent = library.source === "tencent" ? tencentSummaries.get(library.id) : undefined;
           const isOwnVisible = ownIds.has(library.id);
-          const base = {
+          return {
             ...library,
             ownerMemberId: undefined,
             ownerAdminId: undefined,
             owned: owned(library, actor),
             canSubscribe: !isOwnVisible,
             enabled: isOwnVisible || enabled(subscriberId, library),
-          };
-          if (tencent) {
-            return {
-              ...base,
-              itemCount: 0,
-              authorName: "腾讯视频",
-              authorAvatarUrl: null,
-              enabled: isOwnVisible || enabled(subscriberId, library),
-              source: "tencent" as const,
-              tencent,
-            };
-          }
-          return {
-            ...base,
             itemCount: isOwnVisible ? library.itemCount : 0,
             authorName: library.ownerAdminId ? "管理员" : "用户",
             authorAvatarUrl:
@@ -206,7 +203,7 @@ export function createVirtualLibraryMarketService(database: AppDatabase) {
   }
   function patchDefaults(value: Partial<MarketDefaults>) {
     return database.transaction(() => {
-      const current = readDefaults();
+      const current = storedDefaults();
       const libraryIds = value.libraryIds === undefined ? current.libraryIds : [...new Set(value.libraryIds)];
       if (
         value.libraryIds !== undefined &&
@@ -222,8 +219,14 @@ export function createVirtualLibraryMarketService(database: AppDatabase) {
         adminEmbyUserId:
           value.adminEmbyUserId === undefined ? current.adminEmbyUserId : value.adminEmbyUserId?.trim() || null,
       };
-      writeValue(defaultsKey, result);
-      return result;
+      const legacyIds = legacyLibraryIds();
+      const retained = current.libraryIds.filter((id) => legacyIds.has(id));
+      // Preserve archived selections when saving the active defaults.
+      writeValue(defaultsKey, {
+        ...result,
+        libraryIds: value.libraryIds === undefined ? current.libraryIds : [...libraryIds, ...retained],
+      });
+      return { ...result, libraryIds: libraryIds.filter((id) => !legacyIds.has(id)) };
     });
   }
   function initializeMember(memberId: number) {
@@ -241,7 +244,7 @@ export function createVirtualLibraryMarketService(database: AppDatabase) {
   }
   function resolveAccess(embyId: string) {
     const member = memberForEmby(embyId);
-    const adminId = readDefaults().adminEmbyUserId;
+    const adminId = storedDefaults().adminEmbyUserId;
     const isAdmin = !!adminId && privateIdentity(adminId) === privateIdentity(embyId);
     if (!member && !isAdmin) return undefined;
     const actor = { memberId: member?.id, adminId: isAdmin ? "primary-admin" : undefined };

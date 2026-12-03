@@ -1,19 +1,3 @@
-import {
-  tencentAnimeSettings,
-  tencentAnimeWorks,
-  tencentAnimeBoards,
-  tencentAnimeSync,
-  tencentAnimeIdentityCache,
-  tencentAnimeMatchRevision,
-} from "./tencent-anime-schema";
-export {
-  tencentAnimeSettings,
-  tencentAnimeWorks,
-  tencentAnimeBoards,
-  tencentAnimeSync,
-  tencentAnimeIdentityCache,
-  tencentAnimeMatchRevision,
-} from "./tencent-anime-schema";
 import { mediaRequests } from "./media-requests-schema";
 import { renewalEmailOutbox } from "./renewal-outbox-schema";
 import { share115Submissions, share115TransferJobs } from "./share-115-schema";
@@ -34,14 +18,22 @@ export { mediaRequests } from "./media-requests-schema";
 export { share115Statuses, share115Submissions, share115TransferJobs } from "./share-115-schema";
 import { sql } from "drizzle-orm";
 import { check, index, integer, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
-import { virtualLibraries, virtualLibraryItems, virtualLibraryPosters } from "./virtual-libraries-schema";
-export { virtualLibraries, virtualLibraryItems, virtualLibraryPosters } from "./virtual-libraries-schema";
+import {
+  virtualLibraries,
+  virtualLibraryFollow,
+  virtualLibraryItems,
+  virtualLibraryPosters,
+} from "./virtual-libraries-schema";
+export {
+  virtualLibraries,
+  virtualLibraryFollow,
+  virtualLibraryItems,
+  virtualLibraryPosters,
+} from "./virtual-libraries-schema";
 import { virtualLibrarySubscriptions, virtualLibraryUserOrders } from "./virtual-library-market-schema";
 export { virtualLibrarySubscriptions, virtualLibraryUserOrders } from "./virtual-library-market-schema";
 import { upstreamVirtualLibraries, upstreamVirtualLibrarySubscriptions } from "./upstream-library-market-schema";
 export { upstreamVirtualLibraries, upstreamVirtualLibrarySubscriptions } from "./upstream-library-market-schema";
-import { tencentSystemLibraryEntries, tencentSystemLibraryStates } from "./tencent-system-library-schema";
-export { tencentSystemLibraryEntries, tencentSystemLibraryStates } from "./tencent-system-library-schema";
 
 const mediaTypes = ["movie", "tv"] as const;
 const rootMediaTypes = ["movie", "tv", "mixed"] as const;
@@ -839,14 +831,6 @@ export const memberUsageSegments = sqliteTable(
 );
 
 export const schema = {
-  tencentAnimeSync,
-  tencentAnimeIdentityCache,
-  tencentAnimeMatchRevision,
-  tencentAnimeSettings,
-  tencentAnimeWorks,
-  tencentAnimeBoards,
-  tencentSystemLibraryStates,
-  tencentSystemLibraryEntries,
   driveExpirySettings,
   memberExpiryCleanupJobs,
   memberExpiryCleanupPolicy,
@@ -861,6 +845,7 @@ export const schema = {
   upstreamVirtualLibraries,
   upstreamVirtualLibrarySubscriptions,
   virtualLibraries,
+  virtualLibraryFollow,
   virtualLibraryItems,
   cardKeys,
   memberUsageEvents,

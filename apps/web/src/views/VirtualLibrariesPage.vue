@@ -10,6 +10,7 @@ import VirtualLibraryPoster from "../components/virtual-libraries/VirtualLibrary
 import VirtualLibraryCover from "../components/virtual-libraries/VirtualLibraryCover.vue";
 import VirtualNameQueue from "../components/virtual-libraries/VirtualNameQueue.vue";
 import VirtualLibraryPublication from "../components/virtual-libraries/VirtualLibraryPublication.vue";
+import VirtualLibraryFollow from "../components/virtual-libraries/VirtualLibraryFollow.vue";
 import { useVirtualNameQueue } from "../composables/useVirtualNameQueue";
 import type { VirtualLibrary } from "@emby-task-center/contracts/virtual-library";
 
@@ -221,6 +222,12 @@ function updatePoster(library: VirtualLibrary) {
           :require-auth="requireAuth"
           @saved="updatePoster"
         />
+        <VirtualLibraryFollow
+          v-if="!personal"
+          :key="`follow-${selectedLibrary.id}`"
+          :library-id="selectedLibrary.id"
+          :require-auth="requireAuth"
+        />
         <VirtualLibraryPoster
           :key="selectedLibrary.id"
           :library="selectedLibrary"
@@ -230,6 +237,7 @@ function updatePoster(library: VirtualLibrary) {
           @saved="updatePoster"
         />
         <VirtualLibraryItems
+          :library-id="selectedLibrary.id"
           :personal="personal"
           :items="items"
           :issues="issues"

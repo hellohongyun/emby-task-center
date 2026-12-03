@@ -8,8 +8,8 @@ import type { AppView } from "../types";
 withDefaults(defineProps<{ view?: AppView; memberMode?: boolean }>(), { memberMode: true });
 const emit = defineEmits<{ system: [] }>();
 const mobileTitles: Partial<Record<AppView, string>> = {
-  tencentVideo: "腾讯视频",
   virtualLibraries: "虚拟媒体库",
+  follow: "追更",
   mediaRequests: "求片与补集",
   share115: "115 转存",
   submissions: "会员与运营",

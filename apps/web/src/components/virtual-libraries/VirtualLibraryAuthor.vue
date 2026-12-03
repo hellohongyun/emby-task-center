@@ -6,7 +6,6 @@ const props = defineProps<{
 }>();
 const name = computed(() => props.library.authorName?.trim() || "用户");
 const fallback = computed(() => {
-  if (props.library.source === "tencent") return "腾";
   if (props.library.source === "tgtodrive") return "系";
   return props.library.ownerAdminId || name.value === "管理员" ? "管" : name.value.slice(0, 1);
 });

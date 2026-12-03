@@ -72,7 +72,7 @@ export function registerMarketAdminRoutes(app: Express, database: AppDatabase, b
     const library = database
       .select({ ownerMemberId: virtualLibraries.ownerMemberId })
       .from(virtualLibraries)
-      .where(eq(virtualLibraries.id, libraryId))
+      .where(and(eq(virtualLibraries.id, libraryId), eq(virtualLibraries.source, "local")))
       .get();
     if (
       !library ||

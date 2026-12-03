@@ -131,9 +131,7 @@ export async function queryScope(
     return result(latest ? [] : { Items: [], TotalRecordCount: 0, StartIndex: start });
   }
   // 小范围完整委托 Emby，保持其排序、筛选与分页语义。
-  // 腾讯系统库始终使用派生顺序（客户端显式 SortBy 仍优先），避免小库按上游默认顺序打乱榜单。
-  const derivedOrder = store.get(id)?.source === "tencent";
-  if (ids.size <= 50 && !nextUp && (!latest || wholeWorks) && !derivedOrder) {
+  if (ids.size <= 50 && !nextUp && (!latest || wholeWorks)) {
     setParameter(url, "Ids", [...ids].join(","));
     setParameter(url, "Recursive", "true");
     setParameter(url, "EnableTotalRecordCount", "true");

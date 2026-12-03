@@ -3,6 +3,7 @@ import { SITE_BRAND_NAME } from "@emby-task-center/contracts/site-brand";
 import SvgIcon from "@jamescoyle/vue-icon";
 import {
   mdiAccountGroup,
+  mdiCalendarClockOutline,
   mdiCloudDownloadOutline,
   mdiDatabaseSearchOutline,
   mdiFormatListNumbered,
@@ -40,12 +41,8 @@ const emit = defineEmits<{ view: [view: AppView]; logout: [] }>();
       >
         <SvgIcon type="mdi" :path="mdiDatabaseSearchOutline" :size="20" />虚拟库与市场
       </button>
-      <button
-        :class="['primary', { active: view === 'tencentVideo' }]"
-        type="button"
-        @click="emit('view', 'tencentVideo')"
-      >
-        <SvgIcon type="mdi" :path="mdiDatabaseSearchOutline" :size="20" />腾讯视频
+      <button :class="['primary', { active: view === 'follow' }]" type="button" @click="emit('view', 'follow')">
+        <SvgIcon type="mdi" :path="mdiCalendarClockOutline" :size="20" />追更
       </button>
       <button
         :class="['primary', { active: view === 'mediaRequests' }]"

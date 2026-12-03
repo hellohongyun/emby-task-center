@@ -5,8 +5,6 @@ import type { MarketLibraryDetails } from "@emby-task-center/contracts/virtual-l
 import type { VirtualLibraryItem } from "@emby-task-center/contracts/virtual-library";
 import { createVirtualLibraryMarketService, MarketError, type MarketActor } from "./market-service";
 import { createUpstreamLibraryMarketService } from "./upstream-market-service";
-import { createTencentSystemPreview } from "./tencent-system/preview";
-import type { TencentCategory } from "@emby-task-center/contracts/tencent-anime";
 import { catalogJson, catalogList, upstreamLibraryConfiguration } from "./upstream-library-catalog";
 import { privateIdentity } from "./private-access";
 import { fetchImage } from "../util/image-request";
@@ -19,7 +17,6 @@ export const previewImageTypes = ["image/jpeg", "image/png", "image/webp", "imag
 export function createMarketPreview(database: AppDatabase) {
   const market = createVirtualLibraryMarketService(database);
   const external = createUpstreamLibraryMarketService(database);
-  const tencent = createTencentSystemPreview(database);
   const pendingCatalogs = new Map<string, Promise<Awaited<ReturnType<typeof catalogList>>>>();
   function concurrentCatalog(libraryId: string, base: string, path: string, apiKey: string) {
     const key = JSON.stringify([libraryId, base, path, apiKey]);
@@ -99,10 +96,8 @@ export function createMarketPreview(database: AppDatabase) {
     id: string,
     startIndex: number,
     limit: number,
-    category?: TencentCategory,
   ): Promise<MarketLibraryDetails> {
     const value = library(actor, id);
-    if (value.source === "tencent") return tencent.details(actor, value, { startIndex, limit, category });
     if (!external.get(id)) {
       const total = database.select({ value: count() }).from(virtualLibraryItems).where(itemScope(id)).get()!.value;
       const items = database
@@ -148,8 +143,7 @@ export function createMarketPreview(database: AppDatabase) {
     return { library: value, items: body.Items.map(dto), total: Number(body.TotalRecordCount), startIndex, limit };
   }
   async function poster(actor: MarketActor, id: string, itemId: string, signal: AbortSignal) {
-    const value = library(actor, id);
-    if (value.source === "tencent") return tencent.poster(actor, value, itemId, signal);
+    library(actor, id);
     let viewer: string | undefined;
     let config = upstreamLibraryConfiguration(database);
     const externalRow = external.get(id);
