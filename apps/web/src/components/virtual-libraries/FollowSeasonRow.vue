@@ -3,6 +3,7 @@ import type { FollowSeasonResult, FollowSeasonReviewReason } from "@emby-task-ce
 import SvgIcon from "@jamescoyle/vue-icon";
 import { mdiChevronDown } from "@mdi/js";
 import { computed } from "vue";
+import { followSeasonDisplayStatus } from "./follow-season-status";
 import FollowEpisodeDetails from "./FollowEpisodeDetails.vue";
 
 const props = defineProps<{
@@ -11,11 +12,12 @@ const props = defineProps<{
   workKey?: string;
   checkedAt?: string | null;
 }>();
-const statuses: Record<FollowSeasonResult["status"], string> = {
+const statuses: Record<ReturnType<typeof followSeasonDisplayStatus>, string> = {
   complete: "已播已齐",
   catalog_complete: "目录已齐",
   missing: "有缺集",
   pending: "待核验",
+  unknown_air_date: "播出日期未知",
   upcoming: "尚未开播",
   unscheduled: "暂无排期",
 };
@@ -33,6 +35,10 @@ const reviewLabels: Record<FollowSeasonReviewReason, string> = {
 const visibleRanges = 12;
 const formatEpisode = (number: number) => `E${String(number).padStart(2, "0")}`;
 const seasonName = computed(() => props.season.name || `第 ${props.season.seasonNumber} 季`);
+const displayStatus = computed(() => followSeasonDisplayStatus(props.season));
+const airedCompleteWithUnknownDates = computed(
+  () => props.season.status === "pending" && displayStatus.value === "complete",
+);
 const showAiredCounts = computed(
   () => props.season.status !== "catalog_complete" && (props.season.aired > 0 || props.season.owned > 0),
 );
@@ -50,7 +56,7 @@ const progress = computed(() => {
       return { total: catalogEpisodes, owned: Math.min(catalogEpisodes, catalogOwned) };
     return null;
   }
-  return aired > 0 && status !== "pending" ? { total: aired, owned: Math.min(aired, owned) } : null;
+  return aired > 0 && displayStatus.value !== "pending" ? { total: aired, owned: Math.min(aired, owned) } : null;
 });
 const seasonNotes = computed(() => {
   const { status, reviewReasons, outsideCatalogCount } = props.season;
@@ -88,16 +94,17 @@ const ranges = computed(() => {
 </script>
 
 <template>
-  <li class="follow-season" :data-state="season.status">
+  <li class="follow-season" :data-state="displayStatus">
     <div class="follow-season-title">
       <strong>{{ seasonName }}</strong>
-      <span class="follow-season-state" :data-state="season.status">{{ statuses[season.status] }}</span>
+      <span class="follow-season-state" :data-state="displayStatus">{{ statuses[displayStatus] }}</span>
       <span v-if="season.status !== 'upcoming' && season.aired > 0 && season.nextEpisode" class="follow-season-live">
         连载中
       </span>
     </div>
     <div v-if="showAiredCounts || showCatalogProgress" class="follow-season-stock">
-      <span v-if="showAiredCounts">
+      <span v-if="airedCompleteWithUnknownDates">已播 {{ season.owned }}/{{ season.aired }} 集已入库</span>
+      <span v-else-if="showAiredCounts">
         {{ showCatalogProgress ? "确认已播" : "已播" }} {{ season.aired }} 集 ·
         {{ showCatalogProgress ? "其中入库" : "已入库" }} {{ season.owned }} 集
       </span>

@@ -12,6 +12,7 @@ import {
 } from "@mdi/js";
 import { computed, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
+import { followSeasonDisplayStatus } from "../components/virtual-libraries/follow-season-status";
 import FollowRecentChanges from "../components/virtual-libraries/FollowRecentChanges.vue";
 import FollowWorkCard from "../components/virtual-libraries/FollowWorkCard.vue";
 import VirtualLibraryCover from "../components/virtual-libraries/VirtualLibraryCover.vue";
@@ -58,7 +59,7 @@ function isPending(work: FollowWork) {
     work.match !== "matched" ||
     !!work.warning ||
     !!work.stale ||
-    work.seasons.some((season) => season.status === "pending")
+    work.seasons.some((season) => followSeasonDisplayStatus(season) === "pending")
   );
 }
 
@@ -79,7 +80,11 @@ function matchesFilter(work: FollowWork) {
   if (filter.value === "pending") return isPending(work);
   if (filter.value === "scheduled") return work.seasons.some((season) => season.nextEpisode || season.premiereDate);
   if (filter.value === "complete")
-    return !hasMissing(work) && !isPending(work) && work.seasons.some((season) => season.status === "complete");
+    return (
+      !hasMissing(work) &&
+      !isPending(work) &&
+      work.seasons.some((season) => followSeasonDisplayStatus(season) === "complete")
+    );
   return true;
 }
 function searchText(value: string) {

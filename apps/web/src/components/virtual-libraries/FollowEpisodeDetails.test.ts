@@ -32,6 +32,14 @@ const missingEpisode: FollowEpisodeDetail = {
   status: "missing",
   files: [],
 };
+const undatedEpisode: FollowEpisodeDetail = {
+  kind: "catalog",
+  number: 295,
+  title: "第 295 集",
+  airDate: null,
+  status: "unknown_air_date",
+  files: [],
+};
 
 function page(rows: FollowEpisodeDetail[], offset = 0, total = rows.length, checkedAt?: string): Response {
   const result: FollowEpisodePage = { rows, total, offset, limit: 40, checkedAt };
@@ -74,6 +82,7 @@ describe("follow episode details", () => {
       const { searchParams } = requestUrl(input);
       const offset = Number(searchParams.get("offset"));
       if (searchParams.get("filter") === "missing") return page([missingEpisode]);
+      if (searchParams.get("filter") === "unknown_air_date") return page([undatedEpisode]);
       if (searchParams.get("filter") === "unresolved") return page([outsideEpisode]);
       return offset ? page([outsideEpisode], offset, 2) : page([ownedEpisode], 0, 2);
     });
@@ -90,9 +99,14 @@ describe("follow episode details", () => {
     await fireEvent.click(screen.getByRole("button", { name: "缺集" }));
     expect(await screen.findByText("E43 · 继续追寻")).toBeVisible();
     expect(screen.queryByText("死神.S03E42.strm")).not.toBeInTheDocument();
+    await fireEvent.click(screen.getByRole("button", { name: "日期未知" }));
+    expect(await screen.findByText("E295 · 第 295 集")).toBeVisible();
+    expect(screen.getByText("播出日期未知")).toBeVisible();
+    expect(screen.queryByText("E43 · 继续追寻")).not.toBeInTheDocument();
     await fireEvent.click(screen.getByRole("button", { name: "目录外与待核验" }));
     expect(await screen.findByText("Emby S01E21")).toBeVisible();
     expect(screen.getByText("目录外")).toBeVisible();
+    expect(screen.queryByText("E295 · 第 295 集")).not.toBeInTheDocument();
     expect(requestUrl(fetch.mock.calls.slice(-1)[0]![0]).searchParams.get("offset")).toBe("0");
   });
 

@@ -13,13 +13,21 @@ const props = defineProps<{
 const filters = [
   { value: "all", label: "全部" },
   { value: "missing", label: "缺集" },
+  { value: "unknown_air_date", label: "日期未知" },
   { value: "unresolved", label: "目录外与待核验" },
 ] as const;
+const emptyMessages: Record<(typeof filters)[number]["value"], string> = {
+  all: "暂无分集明细。",
+  missing: "没有确认缺集。",
+  unknown_air_date: "没有播出日期未知且未入库的分集。",
+  unresolved: "没有需要核验的文件或分集。",
+};
 const statusLabels = {
   owned: "已入库",
   missing: "缺集",
   scheduled: "待播",
   pending: "待核验",
+  unknown_air_date: "播出日期未知",
 } as const;
 const reasonLabels = {
   outside_catalog: "目录外",
@@ -151,13 +159,7 @@ function filePosition(file: FollowEpisodeFile): string {
       <button type="button" @click="load(retryOffset)">重试读取明细</button>
     </div>
     <p v-else-if="loaded && !rows.length" class="follow-episode-message" role="status">
-      {{
-        filter === "missing"
-          ? "没有确认缺集。"
-          : filter === "unresolved"
-            ? "没有需要核验的文件或分集。"
-            : "暂无分集明细。"
-      }}
+      {{ emptyMessages[filter] }}
     </p>
     <button v-else-if="loadedMore" type="button" class="follow-episode-more" @click="load(rows.length)">
       加载更多

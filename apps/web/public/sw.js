@@ -57,13 +57,16 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api/")) return;
 
-  // 页面导航：网络优先，失败时回退到缓存的壳。
+  // 页面导航优先走网络。只用成功的 HTML 响应更新离线壳。
   if (request.mode === "navigate") {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          const copy = response.clone();
-          caches.open(SHELL_CACHE).then((cache) => cache.put("/index.html", copy));
+          const contentType = response.headers.get("content-type")?.split(";", 1)[0];
+          if (response.status === 200 && contentType?.trim().toLowerCase() === "text/html") {
+            const copy = response.clone();
+            caches.open(SHELL_CACHE).then((cache) => cache.put("/index.html", copy));
+          }
           return response;
         })
         .catch(() =>

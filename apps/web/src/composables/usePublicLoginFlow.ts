@@ -17,6 +17,7 @@ export function usePublicLoginFlow() {
   const inviteCode = ref("");
   const groupNumber = ref("");
   const groupInviteNotice = ref<string | null>(null);
+  const missingInviteCode = computed(() => Boolean(groupNumber.value) && !inviteCode.value);
   const registration = ref<RegistrationProof | null>(null);
   const qqNumber = ref("");
   const joinSource = ref("");
@@ -33,8 +34,13 @@ export function usePublicLoginFlow() {
   const blessingCard = ref<CardBlessingInfo | null>(null);
   /** 这封验证码是否已经发出去了（登录页文案与倒计时据此变化）。 */
   const sent = ref(false);
-  /** 注册页的轻提示（卡密有效 / 换过卡密要重新验证）。 */
-  const registerTip = ref("");
+  const cardChanged = ref(false);
+  const registerTip = computed(() => {
+    if (!cardChecked.value) return cardChanged.value ? "卡密已更换，请重新验证卡密后获取验证码。" : "";
+    const card = cardInfo.value;
+    const status = card ? `卡密有效：${card.name} · ${card.expiryText}` : "卡密有效";
+    return `${status}${missingInviteCode.value ? "，请先填写群邀请码。" : "。"}`;
+  });
   /** 会员已到期（只影响提示文案；照样能登录）。 */
   const expired = ref(false);
   /** 60 秒重发冷却。 */
@@ -74,7 +80,7 @@ export function usePublicLoginFlow() {
     sent.value = false;
     code.value = "";
     s.error.value = "";
-    registerTip.value = "卡密已更换，请重新验证卡密后获取验证码。";
+    cardChanged.value = true;
   });
 
   watch(inviteCode, () => {
@@ -117,11 +123,7 @@ export function usePublicLoginFlow() {
       if (!result || disposed) return;
       cardInfo.value = result.card;
       cardChecked.value = true;
-      // 验证通过后要显示的**是卡密名称与到期时间**（不是类型和天数）：管理员给卡起的名字
-      // 与写的到期口径在这里第一次对用户可见，不能又变回"月卡 · 30 天"。
-      registerTip.value = result.card
-        ? `卡密有效：${result.card.name} · ${result.card.expiryText}，现在可以发送验证码了。`
-        : "卡密有效，现在可以发送验证码了。";
+      cardChanged.value = false;
       // 彩蛋：只有配了祝福文案的卡才弹（没配就不弹，不拿一句通用祝福糊弄）
       blessingCard.value = result.card?.blessing
         ? {
@@ -142,7 +144,7 @@ export function usePublicLoginFlow() {
     const address = s.email.value.trim();
     if (!address || sendingCode.value || s.loading.value || cooldown.value > 0) return;
     const registering = step.value === "register";
-    if (registering && (!cardChecked.value || (groupNumber.value && !inviteCode.value))) return;
+    if (registering && (!cardChecked.value || missingInviteCode.value)) return;
     sendingCode.value = true;
     try {
       const result = await s.sendCode(
@@ -173,7 +175,7 @@ export function usePublicLoginFlow() {
     cardInfo.value = null;
     blessingCard.value = null;
     sent.value = false;
-    registerTip.value = "";
+    cardChanged.value = false;
     expired.value = false;
     cooldown.value = 0;
     stopCooldown();
@@ -244,6 +246,7 @@ export function usePublicLoginFlow() {
     inviteCode,
     groupNumber,
     groupInviteNotice,
+    missingInviteCode,
     qqNumber,
     joinSource,
     avatarUrl,

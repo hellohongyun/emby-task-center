@@ -1,7 +1,8 @@
 import { SITE_BRAND_NAME } from "@emby-task-center/contracts/site-brand";
 import { readFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { runInNewContext } from "node:vm";
+import { describe, expect, it, vi } from "vitest";
 
 const srcDir = resolve(process.cwd(), "src");
 const publicDir = resolve(process.cwd(), "public");
@@ -53,5 +54,50 @@ describe("PWA support", () => {
     expect(html).toContain(`name="apple-mobile-web-app-title" content="${SITE_BRAND_NAME}"`);
     expect(html).toContain('rel="manifest"');
     expect(html).toContain('href="/icons/icon-192.png"');
+  });
+
+  it("keeps the last working offline shell after a temporary server error or a non-HTML navigation", async () => {
+    type NavigationEvent = {
+      request: { method: string; mode: string; url: string };
+      respondWith: (response: Promise<Response>) => void;
+    };
+    const handlers = new Map<string, (event: NavigationEvent) => void>();
+    const cached = new Map<string, Response>();
+    const origin = "http://localhost:3000";
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response("Application shell", { headers: { "content-type": "text/html; charset=utf-8" } }),
+      )
+      .mockResolvedValueOnce(
+        new Response("Service unavailable", { status: 503, headers: { "content-type": "text/html" } }),
+      )
+      .mockRejectedValueOnce(new Error("Offline"))
+      .mockResolvedValueOnce(Response.json({ status: "ok" }))
+      .mockRejectedValueOnce(new Error("Offline"));
+    runInNewContext(readFileSync(resolve(publicDir, "sw.js"), "utf8"), {
+      URL,
+      fetch,
+      self: { location: { origin }, addEventListener: handlers.set.bind(handlers) },
+      caches: {
+        open: async () => ({ put: async (path: string, response: Response) => cached.set(path, response) }),
+        match: async (path: string) => cached.get(path)?.clone(),
+      },
+    });
+
+    function navigate(path: string) {
+      return new Promise<Response>((resolve) => {
+        handlers.get("fetch")!({
+          request: { method: "GET", mode: "navigate", url: `${origin}${path}` },
+          respondWith: resolve,
+        });
+      });
+    }
+
+    expect(await (await navigate("/login/follow")).text()).toBe("Application shell");
+    expect((await navigate("/login/follow")).status).toBe(503);
+    expect(await (await navigate("/login/follow")).text()).toBe("Application shell");
+    expect(await (await navigate("/health")).json()).toEqual({ status: "ok" });
+    expect(await (await navigate("/login/follow")).text()).toBe("Application shell");
   });
 });

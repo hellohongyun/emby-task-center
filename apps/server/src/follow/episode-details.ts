@@ -98,13 +98,8 @@ export function collectFollowEpisodeDetails() {
     const rows = season.episodes.map((episode): CatalogueRow => {
       const files = episodeFiles?.get(episode.number) ?? [];
       const airDate = followEpisodeAirDate(episode);
-      const status = files.length
-        ? "owned"
-        : missing.has(episode.number)
-          ? "missing"
-          : airDate && airDate >= checkedDate
-            ? "scheduled"
-            : "pending";
+      const releaseStatus = !airDate ? "unknown_air_date" : airDate >= checkedDate ? "scheduled" : "pending";
+      const status = files.length ? "owned" : missing.has(episode.number) ? "missing" : releaseStatus;
       return {
         kind: "catalog",
         number: episode.number,

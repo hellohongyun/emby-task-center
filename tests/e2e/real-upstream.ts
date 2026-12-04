@@ -51,6 +51,10 @@ export async function startEmbyFixture(
       };
     } else if (path === "/Library/VirtualFolders") {
       body = [{ ItemId: "fixture-movies", Name: "隔离测试电影库", CollectionType: "movies", Locations: [] }];
+    } else if (path === "/Items/fixture-movie/Images/Primary") {
+      // The fixture movie deliberately has no poster. The UI should show its fallback.
+      response.writeHead(404).end();
+      return;
     } else if (path === "/Users/fixture-user") {
       body = {
         Id: "fixture-user",

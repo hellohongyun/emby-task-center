@@ -66,6 +66,7 @@ const expiryLabel = "2027 年春节结束到期";
 const registrationQq = "123456789";
 const registrationEmail = `${registrationQq}@qq.com`;
 const registrationGroup = "778899001";
+const registrationNotice = `请在 QQ 搜索群号 ${registrationGroup} 并申请入群，打开「群公告」查看「会员注册邀请码」。`;
 const groupInviteCode = "Invite_2026";
 
 interface StubOptions {
@@ -94,6 +95,8 @@ async function stubPortalApis(page: Page, options: StubOptions) {
     embyMaxStreams: 1,
   };
 
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/public/access-mode", (route) => route.fulfill({ json: { mode: "member" } }));
   await page.route("**/api/public/subscriptions/entry", async (route) => {
     await route.fulfill({
       json: {
@@ -104,7 +107,7 @@ async function stubPortalApis(page: Page, options: StubOptions) {
         ...(options.requireGroupInvite && {
           groupInvite: {
             groupNumber: registrationGroup,
-            notice: `请在 QQ 搜索群号 ${registrationGroup} 并申请入群，打开「群公告」查看「会员注册邀请码」。`,
+            notice: registrationNotice,
           },
         }),
       },
@@ -223,10 +226,13 @@ test("新用户凭群邀请码收验证码，确认会员资料后才开通", as
   await expect(page.locator(".card-summary")).toContainText("兑换后 30 天");
   expect(api.cardChecked()).toBe(true);
 
-  await expect(page.getByText(registrationGroup, { exact: true })).toBeVisible();
+  await expect(page.getByLabel("群邀请码")).toHaveAccessibleDescription(registrationNotice);
+  await expect(page.getByRole("button", { name: "复制群号" })).toBeVisible();
+  await expect(page.locator("form .notice.ok")).toContainText("请先填写群邀请码");
   await expect(sendButton).toBeDisabled();
   await page.getByLabel("群邀请码").fill(groupInviteCode);
   await expect(sendButton).toBeEnabled();
+  await expect(page.locator("form .notice.ok")).not.toContainText("请先填写群邀请码");
   await sendButton.click();
   await page.getByPlaceholder("6 位验证码").fill("123456");
   await page.getByRole("button", { name: "验证邮箱并继续" }).click();

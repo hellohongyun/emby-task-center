@@ -120,9 +120,9 @@ for (const width of [320, 390, 768]) {
       await navigation.getByRole("button", { name: "更多菜单" }).click();
       const more = page.getByRole("dialog", { name: "更多功能", exact: true });
       await expect(more).toBeVisible();
-      await more.getByRole("button", { name: "虚拟媒体库", exact: true }).click();
+      await more.getByRole("button", { name: "虚拟库与市场", exact: true }).click();
       await expect(more).toHaveCount(0);
-      await expect(page.getByRole("heading", { name: "虚拟媒体库", exact: true })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "我的虚拟媒体库", exact: true })).toBeVisible();
       await expectNoOverflow(page, ".vl-page");
 
       const create = page.getByRole("button", { name: "＋ 新建虚拟媒体库", exact: true });
@@ -196,7 +196,7 @@ test("desktop keeps expanded library filters and the virtual-library sidebar", a
     expect(created.status()).toBe(201);
     await page
       .getByRole("navigation", { name: "主导航" })
-      .getByRole("button", { name: "虚拟媒体库", exact: true })
+      .getByRole("button", { name: "虚拟库与市场", exact: true })
       .click();
     await expectNoOverflow(page, ".vl-page");
     const sidebar = await page.locator(".vl-libraries").boundingBox();

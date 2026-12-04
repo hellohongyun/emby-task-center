@@ -9,7 +9,7 @@ const details: FollowEpisodeDetail[] = Array.from({ length: 43 }, (_, index) => 
   number: index + 1,
   title: null,
   status: index === 0 ? "owned" : index === 42 ? "missing" : "pending",
-  airDate: null,
+  airDate: "2025-05-10",
   files: index === 0 ? files : [],
 }));
 const work: FollowWork = {
@@ -77,6 +77,37 @@ describe("detailed follow snapshots", () => {
     expect(pageFollowEpisodes(work, { work: work.key, season: 1, filter: "missing", offset: 0 }).rows).toEqual(
       details.slice(-1),
     );
+  });
+
+  it("separates undated catalogue entries in old and new snapshots from file issues and dated gaps", () => {
+    const local = { kind: "local", reason: "outside_catalog", file: { ...files[0]!, number: 46 } } as const;
+    const old = { kind: "catalog", number: 44, title: null, airDate: null, status: "pending", files: [] } as const;
+    const saved = {
+      ...work,
+      seasons: [
+        {
+          ...work.seasons[0]!,
+          episodeDetails: [
+            ...details,
+            { ...old, files: [] },
+            { ...old, files: [], number: 45, status: "unknown_air_date" as const },
+            local,
+          ],
+        },
+      ],
+    };
+    const query = { work: work.key, season: 1, offset: 0 };
+    expect(pageFollowEpisodes(saved, { ...query, filter: "unknown_air_date" })).toMatchObject({
+      total: 2,
+      rows: [
+        { number: 44, status: "unknown_air_date" },
+        { number: 45, status: "unknown_air_date" },
+      ],
+    });
+    expect(pageFollowEpisodes(saved, { ...query, filter: "unresolved", offset: 40 })).toMatchObject({
+      total: 42,
+      rows: [{ number: 42, status: "pending" }, local],
+    });
   });
 
   it("keeps the last meaningful changes attached to the same visible work and preserves them on full failure", () => {

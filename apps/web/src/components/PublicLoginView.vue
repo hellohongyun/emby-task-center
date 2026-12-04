@@ -16,6 +16,7 @@ const {
   inviteCode,
   groupNumber,
   groupInviteNotice,
+  missingInviteCode,
   qqNumber,
   joinSource,
   avatarUrl,
@@ -195,9 +196,7 @@ const {
         <button
           type="button"
           class="ghost"
-          :disabled="
-            !cardChecked || (Boolean(groupNumber) && !inviteCode) || sendingCode || s.loading.value || cooldown > 0
-          "
+          :disabled="!cardChecked || missingInviteCode || sendingCode || s.loading.value || cooldown > 0"
           @click="send"
         >
           {{ sendLabel() }}

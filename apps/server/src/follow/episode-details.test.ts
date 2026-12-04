@@ -80,7 +80,7 @@ describe("follow episode details", () => {
       },
       { number: 43, status: "missing" },
       { number: 44, status: "scheduled", airDate: future },
-      { number: 45, status: "pending" },
+      { number: 45, status: "unknown_air_date", airDate: null, files: [] },
     ]);
     expect(result.seasons[1]).toMatchObject({ status: "upcoming", premiereDate: future, nextEpisode: null });
     expect(result.seasons[0]).not.toHaveProperty("premiereDate");

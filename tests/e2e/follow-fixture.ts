@@ -5,7 +5,7 @@ import { startEmbyFixture } from "./real-upstream";
 export const followedId = 901234;
 export const followedTitle = "孤星纪事";
 const upcoming = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-const catalog = [["启航", "回声"], ["归来", "岔路", "重逢", "联络"], ["启示"], []];
+const catalog = [["启航", "回声"], ["归来", "岔路", "重逢", "联络", "未公布日期的分集"], ["启示"], []];
 const embyPoster = Buffer.from(DEFAULT_LIBRARY_POSTER_PNG_BASE64, "base64");
 const past = (season: number, episode: number) => `2025-0${season}-${String(episode).padStart(2, "0")}`;
 const firstDate = (season: number) => (season === 3 ? upcoming : past(season, 1));
@@ -78,7 +78,7 @@ export async function startFollowFixture() {
             episode_number: index + 1,
             name,
             air_date:
-              season === 1 && index === 1
+              (season === 1 && index === 1) || (season === 2 && index === 4)
                 ? null
                 : (season === 3 && !premiered) || (season === 2 && index === 3)
                   ? upcoming

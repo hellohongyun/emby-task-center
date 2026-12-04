@@ -19,7 +19,7 @@ export const FollowEpisodeQuerySchema = z.strictObject({
       .regex(/^[1-9]\d{0,2}$/)
       .transform(Number),
   ]),
-  filter: z.enum(["all", "missing", "unresolved"]).default("all"),
+  filter: z.enum(["all", "missing", "unresolved", "unknown_air_date"]).default("all"),
   offset: z
     .string()
     .regex(/^\d{1,6}$/)
@@ -44,7 +44,7 @@ export type FollowEpisodeDetail =
       number: number;
       title: string | null;
       airDate: string | null;
-      status: "owned" | "missing" | "scheduled" | "pending";
+      status: "owned" | "missing" | "scheduled" | "unknown_air_date" | "pending";
       files: Array<FollowEpisodeFile & { match: "number" | "metadata" | "alternate_order" | "manual" }>;
     }
   | { kind: "local"; file: FollowEpisodeFile; reason: "outside_catalog" | "number_conflict" | "season_unmapped" };

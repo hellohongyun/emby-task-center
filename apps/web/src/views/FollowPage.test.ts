@@ -111,35 +111,48 @@ it("shows individual missing episodes and preserves pending and scheduled season
   expect(screen.queryByRole("heading", { name: "电影" })).not.toBeInTheDocument();
 });
 
-it("shows an unscheduled season with its completed work and leaves it out of pending and scheduled filters", async () => {
-  const work = library.works[0]!;
-  const unscheduled: FollowSeasonResult = {
-    seasonNumber: 5,
-    name: "第五季",
-    status: "unscheduled",
-    aired: 0,
-    owned: 0,
-    missing: [],
-    nextEpisode: null,
-  };
-  const fullyAired = { ...work, seasons: [work.seasons[0]!, unscheduled] };
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(reply({ libraries: [{ ...library, works: [fullyAired] }] })));
-  render(FollowPage, {
-    global: { plugins: [await setupRouter()], provide: { [APP_SERVICES]: { requireAuth: vi.fn() } } },
-  });
+it.each([
+  { status: "unscheduled", reviewReasons: undefined, label: "暂无排期" },
+  { status: "pending", reviewReasons: ["tmdb_missing_air_dates"], label: "播出日期未知" },
+] as const)(
+  "shows $label with its completed work and leaves it out of pending and scheduled filters",
+  async (fixture) => {
+    const work = library.works[0]!;
+    const unscheduled: FollowSeasonResult = {
+      seasonNumber: 5,
+      name: "第五季",
+      status: fixture.status,
+      reviewReasons: fixture.reviewReasons && [...fixture.reviewReasons],
+      aired: 0,
+      owned: 0,
+      missing: [],
+      nextEpisode: null,
+    };
+    const fullyAired = {
+      ...work,
+      seasons: [
+        { ...work.seasons[0]!, status: "pending" as const, reviewReasons: ["tmdb_missing_air_dates" as const] },
+        unscheduled,
+      ],
+    };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(reply({ libraries: [{ ...library, works: [fullyAired] }] })));
+    render(FollowPage, {
+      global: { plugins: [await setupRouter()], provide: { [APP_SERVICES]: { requireAuth: vi.fn() } } },
+    });
 
-  const row = (await screen.findByText("第五季")).closest("li")!;
-  expect(within(row).getByText("暂无排期")).toBeVisible();
-  expect(within(row).queryByText(/待核验|缺 E\d|预计开播/)).not.toBeInTheDocument();
-  expect(screen.queryByText("系统会自动复查")).not.toBeInTheDocument();
+    const row = (await screen.findByText("第五季")).closest("li")!;
+    expect(within(row).getByText(fixture.label)).toBeVisible();
+    expect(within(row).queryByText(/待核验|缺 E\d|预计开播/)).not.toBeInTheDocument();
+    expect(screen.queryByText("系统会自动复查")).not.toBeInTheDocument();
 
-  await fireEvent.click(screen.getByRole("button", { name: /^已播已齐$/ }));
-  expect(screen.getByText("暂无排期")).toBeVisible();
-  await fireEvent.click(screen.getByRole("button", { name: /^待核验$/ }));
-  expect(screen.queryByText("暂无排期")).not.toBeInTheDocument();
-  await fireEvent.click(screen.getByRole("button", { name: /^有排期$/ }));
-  expect(screen.queryByText("暂无排期")).not.toBeInTheDocument();
-});
+    await fireEvent.click(screen.getByRole("button", { name: /^已播已齐$/ }));
+    expect(screen.getByText(fixture.label)).toBeVisible();
+    await fireEvent.click(screen.getByRole("button", { name: /^待核验$/ }));
+    expect(screen.queryByText(fixture.label)).not.toBeInTheDocument();
+    await fireEvent.click(screen.getByRole("button", { name: /^有排期$/ }));
+    expect(screen.queryByText(fixture.label)).not.toBeInTheDocument();
+  },
+);
 
 it("groups confirmed related works, keeping each catalog and allowing searches by alias or series name", async () => {
   const base = library.works[0]!;

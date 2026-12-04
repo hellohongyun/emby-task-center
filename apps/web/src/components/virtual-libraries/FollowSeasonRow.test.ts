@@ -61,6 +61,32 @@ it("uses aired episodes for a verified gap and leaves an unresolved season witho
   expect(container.querySelector("progress")).not.toBeInTheDocument();
 });
 
+it("treats undated catalogue episodes separately while showing progress for confirmed aired episodes", async () => {
+  const undated: FollowSeasonResult = {
+    ...season,
+    status: "pending",
+    aired: 288,
+    owned: 288,
+    catalogEpisodes: 338,
+    catalogOwned: 288,
+    outsideCatalogCount: undefined,
+    reviewReasons: ["tmdb_missing_air_dates"],
+  };
+  const { container, rerender } = render(FollowSeasonRow, { props: { season: undated } });
+
+  expect(screen.getByText("已播已齐")).toBeVisible();
+  expect(screen.getByText("已播 288/288 集已入库")).toBeVisible();
+  expect(screen.getByText("目录 338 集 · 已核对入库 288 集")).toBeVisible();
+  expect(container.querySelector("progress")).toHaveAttribute("max", "288");
+  expect(container.querySelector("progress")).toHaveAttribute("value", "288");
+  expect(screen.queryByText("待核验")).not.toBeInTheDocument();
+
+  await rerender({ season: { ...undated, aired: 0, owned: 0 } });
+  expect(screen.getByText("播出日期未知")).toBeVisible();
+  expect(screen.queryByText("已播已齐")).not.toBeInTheDocument();
+  expect(container.querySelector("progress")).not.toBeInTheDocument();
+});
+
 it("shows a published premiere date for a season whose episodes do not have numbers yet", () => {
   render(FollowSeasonRow, {
     props: {

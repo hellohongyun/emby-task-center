@@ -79,6 +79,16 @@ test("follow groups split seasons, checks only aired episodes and persists the e
     await expect(detailsList).toContainText("E01 · 启航");
     await expect(detailsList).toContainText("孤星纪事.E1.strm");
     await detailToggle.click();
+    const secondDetails = second.getByText("分集明细", { exact: true });
+    await secondDetails.click();
+    const secondRows = second.getByRole("list", { name: "分集匹配结果" });
+    await second.getByRole("button", { name: "日期未知" }).click();
+    await expect(secondRows.getByRole("listitem")).toHaveCount(1);
+    await expect(secondRows).toContainText("E05 · 未公布日期的分集");
+    await expect(secondRows).toContainText("播出日期未知");
+    await second.getByRole("button", { name: "目录外与待核验" }).click();
+    await expect(second).toContainText("没有需要核验的文件或分集。");
+    await secondDetails.click();
     await expect(fourth.getByText("暂无排期", { exact: true })).toBeVisible();
     await expect(fourth).not.toContainText(/待核验|缺 E\d|预计开播/);
     expect(await page.locator("body").evaluate((body) => body.scrollWidth)).toBeLessThanOrEqual(320);
@@ -109,7 +119,10 @@ test("follow groups split seasons, checks only aired episodes and persists the e
     fixture.recover();
     fixture.premiere();
     await page.getByRole("button", { name: "立即检查", exact: true }).click();
-    await expect(second).toContainText("已播 3 集 · 已入库 3 集");
+    await expect(second).toContainText("已播 3/3 集已入库");
+    await expect(second.getByText("已播已齐", { exact: true })).toBeVisible();
+    await expect(second.locator("progress")).toHaveAttribute("max", "3");
+    await expect(second.locator("progress")).toHaveAttribute("value", "3");
     await expect(second).not.toContainText("缺 E02");
     await expect(third).toContainText("已播 1 集 · 已入库 0 集");
     await expect(third).toContainText("缺 E01");
@@ -119,7 +132,7 @@ test("follow groups split seasons, checks only aired episodes and persists the e
 
     await app.restart();
     await page.reload();
-    await expect(second).toContainText("已播 3 集 · 已入库 3 集");
+    await expect(second).toContainText("已播 3/3 集已入库");
     await expect(changes).toContainText("已补齐 1 集 · E02");
     await page.setViewportSize({ width: 1440, height: 900 });
     await expect(page.getByRole("navigation", { name: "追更虚拟库" })).toBeVisible();

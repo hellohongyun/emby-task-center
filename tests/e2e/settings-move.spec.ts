@@ -102,10 +102,9 @@ test("系统设置里能看到搬过来的公告、平台说明与两块邮件�
   // 用占位符定位公告正文，别用 "第一个 textarea"：系统设置页还在被其它功能（自助解冻等）加新区块。
   await expect(page.getByPlaceholder("输入公告内容（支持换行）")).toHaveValue(/本周五 02:00-04:00 例行维护。/);
   await expect(page.getByText("平台使用规范")).toBeVisible();
-  // 邮件类型清单只剩会员提醒：「任务更新通知」整条链（没有发送方）已下线（2026-09），
-  // 「追更」字样也早已不存在。
-  await expect(page.getByText("会员临期/到期提醒").first()).toBeVisible();
-  await expect(page.getByText("任务更新通知")).toHaveCount(0);
-  await expect(page.getByText(/追更/)).toHaveCount(0);
+  // 只检查邮件选项。侧栏还提供独立的虚拟库追更入口。
+  const mailOptions = page.locator(".mail-grid");
+  await expect(mailOptions.getByText("会员临期/到期提醒").first()).toBeVisible();
+  await expect(mailOptions.getByText(/任务更新通知|追更/)).toHaveCount(0);
   await page.screenshot({ path: ".local/system-settings-content-mail.png", fullPage: true });
 });
