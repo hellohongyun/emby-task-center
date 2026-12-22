@@ -22,7 +22,6 @@ describe("member (submission_users) admin API", () => {
   let database: DatabaseHandle;
   let server: Server;
   let baseUrl: string;
-  let mail: ReturnType<typeof vi.fn>;
 
   beforeEach(async () => {
     directory = mkdtempSync(join(tmpdir(), "emby-members-"));
@@ -51,12 +50,11 @@ describe("member (submission_users) admin API", () => {
         nextAirDate: null,
       }),
     };
-    mail = vi.fn().mockResolvedValue(undefined);
     const email: EmailNotifier = {
       configured: true,
       sendTest: async () => undefined,
       retryPending: async () => undefined,
-      sendNotification: mail,
+      sendNotification: async () => undefined,
     };
     const app = createApp({
       database: database.db,

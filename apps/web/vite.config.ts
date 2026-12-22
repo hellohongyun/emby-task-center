@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 
 import tailwindcss from "@tailwindcss/vite";
 import vue from "@vitejs/plugin-vue";
-import { defineConfig } from "vite";
+import { defineConfig } from "vitest/config";
 
 const { version } = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as {
   version: string;
@@ -11,7 +11,8 @@ const { version } = JSON.parse(readFileSync(new URL("../../package.json", import
 export default defineConfig({
   define: { __APP_VERSION__: JSON.stringify(version) },
   plugins: [
-    vue(),
+    // public/ 的绝对路径由站点根目录提供，避免 Windows 下将 /logo.svg 当成本地模块。
+    vue({ template: { transformAssetUrls: { includeAbsolute: false } } }),
     tailwindcss(),
     {
       name: "app-version",

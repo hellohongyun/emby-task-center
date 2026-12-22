@@ -15,7 +15,7 @@
     "@jamescoyle/vue-icon": "^0.1.2",
     "@mdi/js": "^7.4.47",
     "motion-v": "^1.7.1",
-    "vue": "^3.5.18",
+    "vue": "^3.5.48",
     "vue-router": "^5.3.1"
   },
   "devDependencies": {
@@ -29,8 +29,8 @@
     "jsdom": "^26.1.0",
     "tailwindcss": "^4.1.11",
     "typescript": "^5.7.3",
-    "vite": "^7.0.6",
-    "vitest": "^3.2.4",
+    "vite": "^7.3.8",
+    "vitest": "4.1.12",
     "vue-tsc": "^3.0.4"
   },
   "license": "MIT"

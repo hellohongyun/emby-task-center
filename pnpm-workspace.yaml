@@ -11,3 +11,4 @@ allowBuilds:
 
 overrides:
   "@hono/node-server": "2.1.0"
+  "jsdom@26.1.0>parse5": "8.1.1"
