@@ -6,6 +6,7 @@ import { writeSettings } from "../settings/store";
 import { createVirtualLibraryProxy, type VirtualLibraryProxy } from "./proxy";
 import { createVirtualLibraryStore } from "./store";
 import { seedMarketViewer } from "./market-test-support";
+import type { PrivateDiagnostic } from "./private-diagnostics";
 
 const oldItem = {
   itemId: "old-series",
@@ -35,6 +36,9 @@ describe("virtual proxy repairs mappings with client credentials", () => {
   let origin: string;
   const servers: Server[] = [];
   let observed: Array<{ url: URL; token: string }>;
+  let diagnostics: PrivateDiagnostic[];
+  let holdLookup: boolean;
+  let lookupClosed: boolean;
 
   async function listen(server: Server) {
     servers.push(server);
@@ -56,6 +60,9 @@ describe("virtual proxy repairs mappings with client credentials", () => {
     libraryId = library.id;
     store.addItems(libraryId, [oldItem]);
     observed = [];
+    diagnostics = [];
+    holdLookup = false;
+    lookupClosed = false;
     const upstreamServer = createServer((request, response) => {
       const url = new URL(request.url ?? "/", "http://upstream.local");
       const token = String(request.headers["x-emby-token"] ?? "");
@@ -77,6 +84,12 @@ describe("virtual proxy repairs mappings with client credentials", () => {
       const ids = url.searchParams.get("Ids");
       if (ids) items = ids.split(",").includes(newDto.Id) ? [newDto] : [];
       if (url.searchParams.has("AnyProviderIdEquals")) {
+        if (holdLookup) {
+          response.once("close", () => {
+            lookupClosed = true;
+          });
+          return;
+        }
         items =
           url.searchParams.get("AnyProviderIdEquals") === "Tmdb.223911" &&
           url.searchParams.get("IncludeItemTypes") === "Series"
@@ -90,7 +103,11 @@ describe("virtual proxy repairs mappings with client credentials", () => {
     seedMarketViewer(database.db, upstream, "client", "client-token", [libraryId]);
     seedMarketViewer(database.db, upstream, "client", "denied-client", []);
     writeSettings(database.db, { "emby.baseUrl": upstream, "emby.apiKey": "admin-key-must-not-be-used" });
-    proxy = createVirtualLibraryProxy({ database: database.db, appPort: 3000 });
+    proxy = createVirtualLibraryProxy({
+      database: database.db,
+      appPort: 3000,
+      reportIdentity: (entry) => diagnostics.push(entry),
+    });
     const port = await freePort();
     await proxy.configure({ enabled: true, upstream, port });
     origin = `http://127.0.0.1:${port}`;
@@ -133,6 +150,41 @@ describe("virtual proxy repairs mappings with client credentials", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ Id: libraryId, Type: "CollectionFolder" });
     expectRepair();
+  });
+
+  it("bounds SenPlayer preview repair only, cancels the stalled lookup and retries on normal browsing", async () => {
+    store.addItems(libraryId, [{ ...oldItem, itemId: "new-series", tmdbId: "223911" }]);
+    const get = (path: string) =>
+      fetch(origin + "/emby/Users/client/" + path, {
+        headers: { "x-emby-token": "client-token", "x-emby-client": "SenPlayer" },
+        signal: AbortSignal.timeout(4000),
+      });
+    expect((await (await get("Views")).json()).Items).toContainEqual(expect.objectContaining({ Id: libraryId }));
+    holdLookup = true;
+    const path = "Items?ParentId=" + libraryId + "&Limit=20&IncludeItemTypes=Series&Recursive=true";
+    const preview = await get(path);
+    expect(preview.status).toBe(200);
+    expect((await preview.json()).Items).toEqual([newDto]);
+    expect(diagnostics).toContainEqual(
+      expect.objectContaining({
+        scope: "local",
+        route: "items",
+        preview: true,
+        mappingBudgetExpired: true,
+        mappingIdentityReads: 1,
+        upstreamReads: 1,
+        status: 200,
+      }),
+    );
+    expect(store.listItems(libraryId).map((item) => item.itemId)).toContain("old-series");
+    holdLookup = false;
+    store.removeItem(libraryId, "new-series");
+    expect((await (await get(path)).json()).Items).toEqual([newDto]);
+    expect(lookupClosed).toBe(true);
+    expect(store.listItems(libraryId)[0]?.itemId).toBe("new-series");
+    expect(observed.filter(({ url }) => url.searchParams.has("AnyProviderIdEquals"))).toHaveLength(2);
+    expect(observed.every(({ token }) => token === "client-token")).toBe(true);
+    expect(JSON.stringify(diagnostics)).not.toMatch(/client-token|old-series|new-series|223911/);
   });
 
   it("conceals protected libraries for rejected clients and preserves upstream failures on ordinary requests", async () => {

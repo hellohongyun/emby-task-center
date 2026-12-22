@@ -11,6 +11,8 @@ export interface PrivateDiagnostic {
   privateLibraryCount?: number;
   accountType?: "administrator" | "member" | "mixed" | "unresolved";
   durationMs?: number;
+  preview?: boolean;
+  mappingBudgetExpired?: boolean;
   scope?: "local" | "external" | "other";
 }
 export type PrivateDiagnosticReporter = (entry: PrivateDiagnostic) => void;
@@ -56,6 +58,8 @@ export function createPrivateDiagnosticReporter(report?: PrivateDiagnosticReport
         entry.status,
         entry.accountType,
         entry.scope,
+        entry.preview,
+        entry.mappingBudgetExpired,
         bucket,
       ]);
       const now = Date.now();

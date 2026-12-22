@@ -162,4 +162,47 @@ describe("client mapping check cache", () => {
     await call();
     expect(upstream).toHaveBeenCalledTimes(2);
   });
+
+  it("lets a short-lived waiter leave a full repair running without consuming the owner's result", async () => {
+    let finish!: (response: UpstreamJson) => void;
+    upstream.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const owner = call();
+    const preview = new AbortController();
+    const waiting = call(url(), token, "http://upstream.local", preview.signal);
+    preview.abort();
+    await waiting;
+    finish(ok());
+    await owner;
+    await call();
+    expect(upstream).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores a late identity match after cancellation and never caches it", async () => {
+    let finish!: (response: UpstreamJson) => void;
+    let started!: () => void;
+    const ready = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    upstream.mockResolvedValueOnce(ok([])).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+          started();
+        }),
+    );
+    const controller = new AbortController();
+    const preview = call(url(), token, "http://upstream.local", controller.signal);
+    await ready;
+    controller.abort();
+    await preview;
+    finish(ok([{ ...dto, Id: "late" }]));
+    await call();
+    expect(store.listItems(id)[0]?.itemId).toBe("series");
+    expect(upstream).toHaveBeenCalledTimes(3);
+  });
 });

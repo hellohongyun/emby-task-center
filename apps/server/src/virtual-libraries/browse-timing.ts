@@ -2,6 +2,7 @@ import type { ServerResponse } from "node:http";
 import type { PrivateClient, PrivateDiagnostic, PrivateDiagnosticReporter } from "./private-diagnostics";
 import { privateDiscoveryRoute } from "./private-diagnostics";
 import type { DiscoveryResultDiagnostic } from "./discovery-diagnostics";
+import { integerParameter } from "./query-helpers";
 
 type Phase = "validationMs" | "mappingMs" | "upstreamMs" | "forwardMs";
 
@@ -31,6 +32,9 @@ export function startBrowseTiming(
     preferencesReused: false,
     upstreamReads: 0,
     mappingReads: 0,
+    mappingIdentityReads: 0,
+    preview: false,
+    mappingBudgetExpired: false,
     discovery: undefined as DiscoveryResultDiagnostic | undefined,
   };
   let active: Phase | undefined;
@@ -56,12 +60,19 @@ export function startBrowseTiming(
       reason: completed ? "browse_finished" : "browse_aborted",
       ...(completed ? { status: response.statusCode } : { interruptedPhase: interruptedPhase ?? "other" }),
       scope: stats.scope,
+      ...(route === "items" && {
+        firstPage: integerParameter(url, "StartIndex", 0) === 0,
+        pageSize: Math.min(501, integerParameter(url, "Limit", 0)),
+      }),
       durationMs: Math.round(duration),
       validationMs: Math.round(elapsed.validationMs),
       validationShared: stats.validationShared,
       preferencesReused: stats.preferencesReused,
       mappingMs: Math.round(elapsed.mappingMs),
       mappingReads: stats.mappingReads,
+      mappingIdentityReads: stats.mappingIdentityReads,
+      preview: stats.preview,
+      mappingBudgetExpired: stats.mappingBudgetExpired,
       upstreamMs: Math.round(elapsed.upstreamMs),
       upstreamReads: stats.upstreamReads,
       forwardMs: Math.round(elapsed.forwardMs),

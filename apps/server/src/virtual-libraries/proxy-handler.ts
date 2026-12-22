@@ -16,7 +16,8 @@ import {
   forbiddenPrivateReference,
   type ProxyLibraryAccess,
 } from "./private-access";
-import { createPrivateTokenIdentity, isPrivateAuthentication } from "./private-token-identity";
+import { createPrivateTokenIdentity, isPrivateAuthentication, privateTokenKey } from "./private-token-identity";
+import { createHomePreviews } from "./home-preview";
 import { privateClient, privateDiscoveryRoute, type PrivateDiagnosticReporter } from "./private-diagnostics";
 import { externalLibraryAccess, type ReadExternalLibraryAccess } from "./external-library-access";
 import { observeJsonResponse } from "./query-response-observer";
@@ -39,6 +40,7 @@ export function createVirtualProxyHandler(
   const repairMappings = createProxyMappingRepair(allStore);
   const homeSections = createHomeSectionCache();
   const validateViewer = createViewerValidation();
+  const previews = createHomePreviews();
   return async (request: IncomingMessage, response: ServerResponse) => {
     try {
       if (request.headers["x-task-center-proxy"] === marker) {
@@ -201,6 +203,16 @@ export function createVirtualProxyHandler(
         return;
       }
       const user = /^\/Users\/([^/]+)\//i.exec(url.pathname)?.[1] ?? parameter(url, "UserId");
+      const tokenKey =
+        client === "SenPlayer" && request.method === "GET" && access && validatedId
+          ? privateTokenKey(context.upstream, url, request.headers)
+          : undefined;
+      const previewKey = tokenKey && JSON.stringify([tokenKey, validatedId]);
+      if (previewKey && discoveryRoute === "views") {
+        response.once("finish", () => {
+          if (response.statusCode === 200) previews.opened(previewKey);
+        });
+      }
       const orderedDiscovery =
         request.method === "GET" &&
         (/^\/Users\/[^/]+\/(?:Views|HomeSections|Sections\/[^/]+\/Items)\/?$/i.test(url.pathname) ||
@@ -251,23 +263,34 @@ export function createVirtualProxyHandler(
         image?.[1] ??
         detail?.[1] ??
         (section ? ownedLatestLibraryId(decodeURIComponent(section[1]), store) : undefined);
-      if (request.method === "GET" && virtualId && store.get(virtualId)) {
+      const localLibrary = virtualId && store.get(virtualId);
+      if (request.method === "GET" && localLibrary) {
+        const preview = !!previewKey && previews.take(previewKey, url, localLibrary.id);
+        const budget = preview ? AbortSignal.timeout(300) : undefined;
+        const signal = budget ? AbortSignal.any([context.signal, budget]) : context.signal;
+        if (timing) timing.stats.preview = preview;
         timing?.phase("mappingMs");
         try {
           await repairMappings(
-            virtualId,
+            localLibrary.id,
             request,
             url,
             context.upstream,
             (target) => {
-              if (timing) timing.stats.mappingReads++;
-              return upstreamJson(context, target);
+              signal.throwIfAborted();
+              if (timing) {
+                timing.stats.mappingReads++;
+                if (target.searchParams.has("AnyProviderIdEquals")) timing.stats.mappingIdentityReads++;
+              }
+              return upstreamJson({ ...context, signal }, target);
             },
-            context.signal,
+            signal,
           );
         } finally {
+          if (timing) timing.stats.mappingBudgetExpired = !!budget?.aborted;
           timing?.phase();
         }
+        if (context.signal.aborted) return;
       }
       if (
         await handleVirtualQuery({

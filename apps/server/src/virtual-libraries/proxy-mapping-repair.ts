@@ -103,10 +103,26 @@ export function createProxyMappingRepair(store: VirtualLibraryStore) {
         .update(JSON.stringify(signature(items)))
         .digest("hex");
     const before = store.listItems(id);
+    // A preview can stop waiting for a full check owned by another request.
+    // Cancel only this waiter. The owner still controls its own upstream calls.
+    async function waitFor(task: Promise<boolean>) {
+      if (!signal) return task;
+      if (signal.aborted) return false;
+      let cancel!: () => void;
+      const canceled = new Promise<boolean>((resolve) => {
+        cancel = () => resolve(false);
+        signal.addEventListener("abort", cancel, { once: true });
+      });
+      try {
+        return await Promise.race([task, canceled]);
+      } finally {
+        signal.removeEventListener("abort", cancel);
+      }
+    }
     const key = keyFor(before);
     const cached = pending.get(key);
     if (cached && cached.expires > Date.now()) {
-      if (await cached.task) return;
+      if (await waitFor(cached.task)) return;
       // A canceled owner must not poison another live request sharing the check.
       if (signal?.aborted || request.aborted) return;
       if (pending.get(key) === cached) pending.delete(key);
@@ -116,7 +132,7 @@ export function createProxyMappingRepair(store: VirtualLibraryStore) {
 
     async function check() {
       const shared = pending.get(key);
-      if (shared && shared.expires > Date.now()) return void (await shared.task);
+      if (shared && shared.expires > Date.now()) return void (await waitFor(shared.task));
       const verified = new Map<string, VirtualLibraryItem>();
       const source = proxyMappingSource(url, upstream);
       const record = async (task: Promise<VirtualLibraryItem[]>) => {
@@ -127,10 +143,15 @@ export function createProxyMappingRepair(store: VirtualLibraryStore) {
       const entry: Check = { expires: Infinity, task: Promise.resolve(false) };
       entry.task = (async () => {
         try {
-          const result = await repairVirtualMappings(store, id, {
-            lookupItems: (ids) => record(source.lookupItems(ids)),
-            findByTmdb: (type, tmdbId) => record(source.findByTmdb(type, tmdbId)),
-          });
+          const result = await repairVirtualMappings(
+            store,
+            id,
+            {
+              lookupItems: (ids) => record(source.lookupItems(ids)),
+              findByTmdb: (type, tmdbId) => record(source.findByTmdb(type, tmdbId)),
+            },
+            signal,
+          );
           if (signal?.aborted || request.aborted || result.issues.some((issue) => issue.reason === "unavailable"))
             return false;
           entry.expires = Date.now() + 30_000;
@@ -153,7 +174,7 @@ export function createProxyMappingRepair(store: VirtualLibraryStore) {
       })();
       pending.set(key, entry);
       if (pending.size > 500) pending.delete(pending.keys().next().value!);
-      await entry.task;
+      await waitFor(entry.task);
     }
   };
 }

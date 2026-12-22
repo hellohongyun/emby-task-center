@@ -11,7 +11,12 @@ export interface MappingSource {
 }
 
 /** Repair only a proven work identity; never infer a replacement from a title. */
-export async function repairVirtualMappings(store: VirtualLibraryStore, libraryId: string, source: MappingSource) {
+export async function repairVirtualMappings(
+  store: VirtualLibraryStore,
+  libraryId: string,
+  source: MappingSource,
+  signal?: AbortSignal,
+) {
   const deadline = Date.now() + 10_000;
   async function checkedWithinDeadline<T>(query: () => Promise<T>): Promise<T> {
     const remaining = deadline - Date.now();
@@ -37,12 +42,14 @@ export async function repairVirtualMappings(store: VirtualLibraryStore, libraryI
   try {
     found = await checkedWithinDeadline(() => source.lookupItems(before.map((item) => item.itemId)));
   } catch {
+    if (signal?.aborted) return { items: store.listItems(libraryId), issues };
     for (const item of before) issue(item, "unavailable", "暂时无法检查 Emby 关联，请稍后刷新重试。");
     const items = store.listItems(libraryId);
     return { items, issues: issues.filter((entry) => items.some((item) => item.itemId === entry.itemId)) };
   }
   const byId = new Map(found.map((item) => [item.itemId, item]));
   for (const item of before) {
+    if (signal?.aborted) break;
     const tmdbId = normalizeVirtualLibraryTmdbId(item.tmdbId);
     const current = byId.get(item.itemId);
     const sameType = current?.type === item.type;
@@ -64,6 +71,7 @@ export async function repairVirtualMappings(store: VirtualLibraryStore, libraryI
     }
     try {
       const candidates = await checkedWithinDeadline(() => source.findByTmdb(item.type, tmdbId));
+      if (signal?.aborted) break;
       const unique = new Map(
         candidates
           .filter(

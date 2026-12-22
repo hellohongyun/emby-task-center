@@ -38,6 +38,11 @@ function key(upstream: string, token: string) {
     .digest("hex");
 }
 
+export function privateTokenKey(upstream: string, url: URL, headers: IncomingHttpHeaders) {
+  const token = credential(url, headers);
+  return token ? key(upstream, token) : undefined;
+}
+
 /** Only a successful upstream authentication response proves token ownership.
  * User and session lookup endpoints can expose other users, even with a valid token.
  * Persist only token hashes and proven user IDs, never raw credentials.
@@ -77,9 +82,8 @@ export function createPrivateTokenIdentity(persistence?: PrivateIdentityPersiste
       return "recorded" as const;
     },
     resolve(upstream: string, url: URL, headers: IncomingHttpHeaders) {
-      const token = credential(url, headers);
-      if (!token) return undefined;
-      const hash = key(upstream, token);
+      const hash = privateTokenKey(upstream, url, headers);
+      if (!hash) return undefined;
       const proof = owners.get(hash) ?? persistence?.read(hash);
       return freshPrivateIdentity(proof) ? proof!.userId : undefined;
     },
