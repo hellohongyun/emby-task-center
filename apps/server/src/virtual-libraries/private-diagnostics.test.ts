@@ -1,4 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { IncomingMessage, ServerResponse } from "node:http";
+import { Socket } from "node:net";
+import { startBrowseTiming } from "./browse-timing";
 import {
   createPrivateDiagnosticReporter,
   privateClient,
@@ -41,5 +44,37 @@ describe("safe private-library diagnostics", () => {
       throw new Error("logger unavailable");
     });
     expect(() => emit({ client: "other", route: "login", reason: "invalid_json" })).not.toThrow();
+  });
+  it("keeps slow and interrupted samples even after a fast response and never logs the URL", () => {
+    vi.useFakeTimers();
+    const report = vi.fn();
+    const emit = createPrivateDiagnosticReporter(report);
+    for (const delay of [20, 30, 1000, 1050, 3500, 3700]) {
+      const response = new ServerResponse(new IncomingMessage(new Socket()));
+      const timing = startBrowseTiming(
+        response,
+        new URL("http://proxy/Users/secret/Items/Resume?token=credential"),
+        "SenPlayer",
+        emit,
+      )!;
+      timing.phase("upstreamMs");
+      vi.advanceTimersByTime(delay);
+      if (delay !== 3700) {
+        Object.defineProperty(response, "writableFinished", { value: true });
+        response.emit("finish");
+      }
+      response.emit("close");
+    }
+    const events = report.mock.calls.map(([entry]) => entry);
+    expect(events.map((entry) => entry.durationMs)).toEqual([20, 1000, 3500, 3700]);
+    expect(events[3]).toMatchObject({
+      route: "resume",
+      reason: "browse_aborted",
+      interruptedPhase: "upstreamMs",
+      upstreamMs: 3700,
+    });
+    expect(events[3]).not.toHaveProperty("status");
+    expect(privateDiagnosticMessage(events[3])).toContain("首页耗时");
+    expect(JSON.stringify(events)).not.toMatch(/secret|credential/);
   });
 });

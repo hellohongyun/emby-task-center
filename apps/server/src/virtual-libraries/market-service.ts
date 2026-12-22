@@ -248,9 +248,10 @@ export function createVirtualLibraryMarketService(database: AppDatabase) {
     const isAdmin = !!adminId && privateIdentity(adminId) === privateIdentity(embyId);
     if (!member && !isAdmin) return undefined;
     const actor = { memberId: member?.id, adminId: isAdmin ? "primary-admin" : undefined };
-    const own = store.list().filter((l) => owned(l, actor));
+    const libraries = store.list();
+    const own = libraries.filter((l) => owned(l, actor));
     const subscriberId = member ? `member:${member.id}` : adminMarketSubscriber;
-    const visible = store.list().filter((l) => owned(l, actor) || (available(l) && enabled(subscriberId, l)));
+    const visible = libraries.filter((l) => owned(l, actor) || (available(l) && enabled(subscriberId, l)));
     return {
       administrator: isAdmin,
       memberId: member?.id,

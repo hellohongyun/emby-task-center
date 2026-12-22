@@ -105,8 +105,13 @@ describe("virtual library order through real HTTP proxy", () => {
     await proxy.start();
     expect(await views("alice")).toEqual(aliceOrder);
     expect(await views("bob")).toEqual(bobOrder);
-    expect(observed.filter((entry) => entry.path === "/emby/Users/alice")).toHaveLength(4);
-    expect(observed.filter((entry) => entry.path === "/emby/Users/bob")).toHaveLength(4);
+    // Each view must freshly validate the caller, then reuse that profile for preferences.
+    expect(observed.slice(2)).toEqual(
+      ["alice", "bob", "alice", "bob"].flatMap((user) => [
+        { path: `/emby/Users/${user}`, token: `${user}-token`, body: "" },
+        { path: `/emby/Users/${user}/Views`, token: `${user}-token`, body: "" },
+      ]),
+    );
     expect(observed.every((entry) => entry.token !== "admin-key-never-forwarded")).toBe(true);
   });
 

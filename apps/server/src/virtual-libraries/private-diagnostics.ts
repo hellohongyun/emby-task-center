@@ -3,13 +3,15 @@ import type { IncomingHttpHeaders } from "node:http";
 export type PrivateClient = "SenPlayer" | "Yamby" | "Hills" | "VidHub" | "Emby Web" | "other";
 export interface PrivateDiagnostic {
   client: PrivateClient;
-  route: "login" | "views" | "home" | "folders" | "items";
+  route: "login" | "views" | "home" | "folders" | "items" | "section" | "latest" | "resume" | "nextup";
   reason: string;
   status?: number;
   encoding?: string;
   bytes?: number;
   privateLibraryCount?: number;
   accountType?: "administrator" | "member" | "mixed" | "unresolved";
+  durationMs?: number;
+  scope?: "local" | "external" | "other";
 }
 export type PrivateDiagnosticReporter = (entry: PrivateDiagnostic) => void;
 
@@ -45,7 +47,17 @@ export function createPrivateDiagnosticReporter(report?: PrivateDiagnosticReport
   return (entry: PrivateDiagnostic) => {
     if (!report) return;
     if (entry.route !== "login") {
-      const key = JSON.stringify([entry.client, entry.route, entry.reason, entry.status, entry.accountType]);
+      const bucket =
+        entry.durationMs === undefined ? undefined : entry.durationMs >= 3000 ? 2 : entry.durationMs >= 1000 ? 1 : 0;
+      const key = JSON.stringify([
+        entry.client,
+        entry.route,
+        entry.reason,
+        entry.status,
+        entry.accountType,
+        entry.scope,
+        bucket,
+      ]);
       const now = Date.now();
       if (last.has(key) && now - last.get(key)! < 60_000) return;
       if (last.size >= 512) last.delete(last.keys().next().value!);
@@ -83,5 +95,9 @@ const reasons: Record<string, string> = {
   discovery_passthrough: "发现请求按上游原响应透传（未核对条目数量）",
 };
 export function privateDiagnosticMessage(entry: PrivateDiagnostic) {
+  if (entry.durationMs !== undefined) {
+    const state = entry.reason === "browse_aborted" ? "中断" : "完成";
+    return `首页耗时［${entry.client}］${entry.route} ${state} ${entry.durationMs}ms`;
+  }
   return `私人库诊断［${entry.client}］：${reasons[entry.reason] ?? "登录身份未能确认"}`;
 }

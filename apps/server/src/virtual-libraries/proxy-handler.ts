@@ -14,7 +14,6 @@ import {
   privateMember,
   privateRequestStore,
   forbiddenPrivateReference,
-  validatePrivateUser,
   type ProxyLibraryAccess,
 } from "./private-access";
 import { createPrivateTokenIdentity, isPrivateAuthentication } from "./private-token-identity";
@@ -22,6 +21,8 @@ import { privateClient, privateDiscoveryRoute, type PrivateDiagnosticReporter } 
 import { externalLibraryAccess, type ReadExternalLibraryAccess } from "./external-library-access";
 import { observeJsonResponse } from "./query-response-observer";
 import { observeDiscoveryResponse } from "./discovery-diagnostics";
+import { createViewerValidation } from "./viewer-validation";
+import { startBrowseTiming } from "./browse-timing";
 
 export function createVirtualProxyHandler(
   allStore: VirtualLibraryStore,
@@ -37,6 +38,7 @@ export function createVirtualProxyHandler(
 ) {
   const repairMappings = createProxyMappingRepair(allStore);
   const homeSections = createHomeSectionCache();
+  const validateViewer = createViewerValidation();
   return async (request: IncomingMessage, response: ServerResponse) => {
     try {
       if (request.headers["x-task-center-proxy"] === marker) {
@@ -47,14 +49,24 @@ export function createVirtualProxyHandler(
       const abort = new AbortController();
       response.once("close", () => abort.abort());
       request.once("aborted", () => abort.abort());
-      const context: ProxyTarget = { upstream: upstream(), request, response, signal: abort.signal };
       const url = new URL(request.url ?? "/", "http://proxy.local");
       url.pathname = url.pathname.replace(/^\/emby(?=\/|$)/i, "") || "/";
-      const rawUpstream = (target: URL, timeout?: number) => upstreamJson(context, target, timeout);
+      const client = privateClient(request.headers);
+      const timing = request.method === "GET" ? startBrowseTiming(response, url, client, reportIdentity) : undefined;
+      const context: ProxyTarget = { upstream: upstream(), request, response, signal: abort.signal };
+      const rawUpstream = async (target: URL, timeout?: number) => {
+        if (!timing) return upstreamJson(context, target, timeout);
+        timing.stats.upstreamReads++;
+        timing.phase("upstreamMs");
+        try {
+          return await upstreamJson(context, target, timeout);
+        } finally {
+          timing.phase();
+        }
+      };
       const externalCatalog = readExternalAccess?.();
       const hasExternal = !!externalCatalog?.libraries.length;
       const publicExternal = externalCatalog ? externalLibraryAccess(externalCatalog, rawUpstream) : undefined;
-      const client = privateClient(request.headers);
       const discoveryRoute = privateDiscoveryRoute(url);
       const libraries = allStore.list();
       const requestStore = { ...allStore, list: () => libraries };
@@ -65,11 +77,14 @@ export function createVirtualProxyHandler(
         : hasPrivate
           ? privateRequestStore(requestStore, undefined)
           : allStore;
+      const referencesExternal = publicExternal?.references(url);
+      const referencesLocal = forbiddenPrivateReference(url, requestStore, publicStore, !!resolveLibraryAccess);
+      if (timing) timing.stats.scope = referencesLocal ? "local" : referencesExternal ? "external" : "other";
       const privateBrowsing =
         protectedLibraries &&
-        (publicExternal?.references(url) ||
+        (referencesExternal ||
           (hasExternal && publicExternal?.handles(url)) ||
-          forbiddenPrivateReference(url, requestStore, publicStore, !!resolveLibraryAccess) ||
+          referencesLocal ||
           ((request.method === "GET" || request.method === "HEAD") &&
             /^\/(?:Users\/[^/]+\/(?:Views|HomeSections|Sections\/[^/]+\/Items|Items)|Library\/MediaFolders|Items)\/?$/i.test(
               url.pathname,
@@ -79,19 +94,28 @@ export function createVirtualProxyHandler(
           reportIdentity?.({ client, route: discoveryRoute, reason, ...(status === undefined ? {} : { status }) });
       };
       const provenId = privateBrowsing ? identities.resolve(context.upstream, url, request.headers) : undefined;
-      const validatedId =
+      timing?.phase("validationMs");
+      const viewer =
         privateBrowsing && resolveLibraryAccess
-          ? await validatePrivateUser(
-              url,
-              (target, timeout) => upstreamJson(context, target, timeout),
-              provenId,
-              report,
-            )
+          ? await validateViewer(context, url, provenId, report, () => {
+              if (timing) timing.stats.validationShared = true;
+            })
           : undefined;
+      timing?.phase();
+      if (abort.signal.aborted) return;
+      const validatedId = viewer?.id;
       const access = validatedId ? resolveLibraryAccess?.(validatedId) : undefined;
-      const scopedExternal = hasExternal ? readExternalAccess!(validatedId) : undefined;
+      const scopedExternal = hasExternal
+        ? provenId
+          ? readExternalAccess!(validatedId, access?.subscriberId)
+          : externalCatalog
+        : undefined;
       const external = scopedExternal ? externalLibraryAccess(scopedExternal, rawUpstream, validatedId) : undefined;
-      const queryUpstream = external?.query ?? rawUpstream;
+      const query = external?.query ?? rawUpstream;
+      const queryUpstream =
+        viewer?.withPreferences(query, () => {
+          if (timing) timing.stats.preferencesReused = true;
+        }) ?? query;
       if (validatedId && !access) report("member_unavailable");
       const memberId = resolveLibraryAccess
         ? access?.memberId
@@ -124,7 +148,7 @@ export function createVirtualProxyHandler(
         observeJsonResponse(response, (reply) => {
           observed = true;
           const sectionId = /^\/Users\/[^/]+\/Sections\/([^/]+)\/Items\/?$/i.exec(url.pathname)?.[1];
-          observeDiscoveryResponse({
+          const discovery = observeDiscoveryResponse({
             method: request.method!,
             url,
             reply,
@@ -140,6 +164,7 @@ export function createVirtualProxyHandler(
                   section?.Id === (sectionId && decodeURIComponent(sectionId)) && section?.SectionType === "userviews",
               ),
           });
+          if (timing) timing.stats.discovery = discovery;
         });
         response.once("finish", () => {
           if (!observed) {
@@ -227,14 +252,22 @@ export function createVirtualProxyHandler(
         detail?.[1] ??
         (section ? ownedLatestLibraryId(decodeURIComponent(section[1]), store) : undefined);
       if (request.method === "GET" && virtualId && store.get(virtualId)) {
-        await repairMappings(
-          virtualId,
-          request,
-          url,
-          context.upstream,
-          (target) => upstreamJson(context, target),
-          context.signal,
-        );
+        timing?.phase("mappingMs");
+        try {
+          await repairMappings(
+            virtualId,
+            request,
+            url,
+            context.upstream,
+            (target) => {
+              if (timing) timing.stats.mappingReads++;
+              return upstreamJson(context, target);
+            },
+            context.signal,
+          );
+        } finally {
+          timing?.phase();
+        }
       }
       if (
         await handleVirtualQuery({
@@ -257,6 +290,7 @@ export function createVirtualProxyHandler(
       }
       const deleted = request.method === "DELETE" ? /^\/Items\/([^/]+)\/?$/i.exec(url.pathname)?.[1] : undefined;
       preferences?.observe(request, response, url, context.upstream);
+      timing?.phase("forwardMs");
       forwardRequest(
         context,
         request.url ?? "/",

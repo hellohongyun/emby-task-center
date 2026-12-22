@@ -104,13 +104,14 @@ export function createVirtualLibraryProxy(options: {
                   }
                 : undefined;
             },
-            (embyId) => {
-              const subscriberId = embyId ? market.resolveAccess(embyId)?.subscriberId : undefined;
+            (_embyId, subscriberId) => {
+              const catalog = external.access(subscriberId);
+              const enabled = new Set(catalog.enabledIds);
               return {
-                libraries: external.rows().map((library) => ({
+                libraries: catalog.libraries.map((library) => ({
                   id: library.sourceId,
                   aliases: [library.sourceId, ...(library.sourceGuid ? [library.sourceGuid] : [])],
-                  enabled: !!subscriberId && external.isEnabled(subscriberId, library.id),
+                  enabled: enabled.has(library.sourceId),
                 })),
               };
             },

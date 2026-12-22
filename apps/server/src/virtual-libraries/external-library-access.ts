@@ -14,7 +14,7 @@ import {
 export interface ExternalLibraryAccess {
   libraries: { id: string; aliases: string[]; enabled: boolean }[];
 }
-export type ReadExternalLibraryAccess = (provenId?: string) => ExternalLibraryAccess;
+export type ReadExternalLibraryAccess = (provenId?: string, subscriberId?: string) => ExternalLibraryAccess;
 
 /** Only explicitly registered upstream virtual folders participate in market access. */
 export function externalLibraryAccess(access: ExternalLibraryAccess, raw: QueryUpstream, userId?: string) {

@@ -33,6 +33,14 @@ $systemTempRoot = [System.IO.Path]::GetFullPath([System.IO.Path]::GetTempPath())
 $smokeRoot = Join-Path $systemTempRoot ("emby-task-center-smoke-" + $runId)
 $dataPath = Join-Path $smokeRoot "data"
 New-Item -ItemType Directory -Path $dataPath | Out-Null
+# A Linux runner and the image's node user can have different UIDs. Keep
+# the parent private and grant the container write access only to this new bind.
+if ($IsLinux) {
+  & chmod 700 -- $smokeRoot
+  if ($LASTEXITCODE -ne 0) { throw "Cannot isolate the temporary smoke directory." }
+  & chmod 777 -- $dataPath
+  if ($LASTEXITCODE -ne 0) { throw "Cannot prepare the temporary SQLite bind." }
+}
 $emptyEnvFile = Join-Path $smokeRoot "empty.env"
 $overrideFile = Join-Path $smokeRoot "compose.smoke.json"
 Set-Content -LiteralPath $emptyEnvFile -Value "# Isolated smoke environment; never load the project .env."

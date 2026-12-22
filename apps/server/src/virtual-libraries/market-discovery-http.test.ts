@@ -8,6 +8,7 @@ import { adminMarketSubscriber, createVirtualLibraryMarketService } from "./mark
 import { createPersonalLibraryOrderService } from "./personal-library-order";
 import { createVirtualLibraryProxy, type VirtualLibraryProxy } from "./proxy";
 import { writeSettings } from "../settings/store";
+import type { PrivateDiagnostic } from "./private-diagnostics";
 
 describe("selective TgtoDrive discovery through the actual HTTP proxy", () => {
   const servers: Server[] = [];
@@ -37,6 +38,8 @@ describe("selective TgtoDrive discovery through the actual HTTP proxy", () => {
   let base: string;
   let order: string[];
   let upstreamTokens: unknown[];
+  let diagnostics: PrivateDiagnostic[];
+  let profileReads: number;
 
   async function listen(server: Server) {
     servers.push(server);
@@ -49,6 +52,8 @@ describe("selective TgtoDrive discovery through the actual HTTP proxy", () => {
   beforeEach(async () => {
     database = createDatabase(":memory:");
     upstreamTokens = [];
+    diagnostics = [];
+    profileReads = 0;
     const owned = createVirtualLibraryStore(database.db);
     const ownIds = Array.from({ length: 8 }, (_, index) => owned.create({ name: `Own ${index}` }).id);
     const upstream = await listen(
@@ -62,10 +67,12 @@ describe("selective TgtoDrive discovery through the actual HTTP proxy", () => {
           request.resume();
           return void response.end(JSON.stringify({ AccessToken: token, User: { Id: "admin" } }));
         }
-        if (url.pathname === "/Users/admin")
+        if (url.pathname === "/Users/admin") {
+          profileReads++;
           return void response.end(
             JSON.stringify({ Id: "admin", Configuration: {}, Policy: { IsAdministrator: true } }),
           );
+        }
         if (url.pathname === "/Users/admin/HomeSections") return void response.end(JSON.stringify(sections));
         const sectionId = /^\/Users\/admin\/Sections\/([^/]+)\/Items$/.exec(url.pathname)?.[1];
         const parent =
@@ -107,7 +114,11 @@ describe("selective TgtoDrive discovery through the actual HTTP proxy", () => {
     base = await listen(reserve);
     await new Promise<void>((resolve) => reserve.close(() => resolve()));
     servers.splice(servers.indexOf(reserve), 1);
-    proxy = createVirtualLibraryProxy({ database: database.db, appPort: 3000 });
+    proxy = createVirtualLibraryProxy({
+      database: database.db,
+      appPort: 3000,
+      reportIdentity: (event) => diagnostics.push(event),
+    });
     await proxy.configure({ enabled: true, upstream, port: Number(new URL(base).port) });
     await (
       await fetch(base + "/Users/AuthenticateByName", { method: "POST", headers: { "x-emby-token": "player-token" } })
@@ -120,6 +131,60 @@ describe("selective TgtoDrive discovery through the actual HTTP proxy", () => {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
     database?.close();
+  });
+
+  it("returns all 48 libraries with a single profile read and records safe per-stage timings", async () => {
+    const market = createVirtualLibraryMarketService(database.db);
+    for (const item of external) market.subscribe(adminMarketSubscriber, `market-${item.Id}`, true);
+    const response = await fetch(base + "/Users/admin/Views?StartIndex=0&Limit=100&UserId=admin", {
+      headers: { "x-emby-token": "player-token", "x-emby-client": "SenPlayer" },
+    });
+    const body = await response.json();
+    expect(body.Items).toHaveLength(48);
+    expect(body.TotalRecordCount).toBe(48);
+    expect(profileReads).toBe(1);
+    expect(diagnostics).toContainEqual(
+      expect.objectContaining({
+        client: "SenPlayer",
+        reason: "browse_finished",
+        route: "views",
+        status: 200,
+        itemCount: 48,
+        localLibraryCount: 8,
+        externalLibraryCount: 15,
+        preferencesReused: true,
+        validationShared: false,
+        validationMs: expect.any(Number),
+        upstreamReads: 1,
+        upstreamMs: expect.any(Number),
+        mappingReads: 0,
+        durationMs: expect.any(Number),
+      }),
+    );
+    expect(JSON.stringify(diagnostics)).not.toMatch(/player-token|\/Users|Native |External |Own |api_key/);
+    const latest = await get("/Users/admin/Items/Latest?ParentId=external-8");
+    expect(await latest.json()).toEqual([film]);
+    expect(diagnostics).toContainEqual(
+      expect.objectContaining({
+        reason: "browse_finished",
+        route: "latest",
+        scope: "external",
+        upstreamReads: 1,
+        status: 200,
+      }),
+    );
+    const own = await get(`/Users/admin/Items/Latest?ParentId=${order[0]}`);
+    expect(await own.json()).toEqual([]);
+    expect(diagnostics).toContainEqual(
+      expect.objectContaining({
+        reason: "browse_finished",
+        route: "latest",
+        scope: "local",
+        mappingMs: expect.any(Number),
+        status: 200,
+      }),
+    );
+    expect(profileReads).toBe(3);
   });
 
   it.each([

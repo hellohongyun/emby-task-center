@@ -152,12 +152,17 @@ const virtualLibraryProxy = createVirtualLibraryProxy({
   report: (message) => logger.warn({ event: "virtual_proxy_failed", message }),
   reportIdentity: (entry) => {
     const event = {
-      event: "virtual_library_identity",
+      event: entry.durationMs === undefined ? "virtual_library_identity" : "virtual_library_timing",
       module: "virtual-library",
+      ...(entry.durationMs !== undefined && { durationMs: entry.durationMs, status: entry.status }),
       message: privateDiagnosticMessage(entry),
       detail: JSON.stringify(entry),
     };
-    if (
+    if (entry.durationMs !== undefined) {
+      if (entry.reason === "browse_aborted" || entry.durationMs >= 1000 || (entry.status ?? 0) >= 400)
+        logger.warn(event);
+      else logger.info(event);
+    } else if (
       [
         "recorded",
         "decoded",

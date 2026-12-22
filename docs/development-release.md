@@ -14,8 +14,8 @@
 | 环节 | 当前实现 |
 | --- | --- |
 | 源码 | GitHub：`hellohongyun/emby-task-center` |
-| 镜像构建 | 维护者本机 Docker Desktop／Docker Engine |
-| GitHub Actions | 检查格式、类型、测试、覆盖率、构建和零配置启动；不发布 Docker 镜像 |
+| 镜像构建 | GitHub Actions 的 Docker 工作流，或维护者本机 Docker Engine |
+| GitHub Actions | 发布分支同时运行 CI 和 Docker 冒烟。版本标签只发布同一提交已通过测试的镜像，见[云端发布步骤](versioning.md#云端构建和发布) |
 | 镜像仓库 | GHCR：`ghcr.io/hellohongyun/emby-task-center` |
 | 发布平台 | `linux/amd64` |
 | 服务器升级 | 管理员在部署目录执行 Compose 拉取与重建；推送镜像不会自动更新服务器 |

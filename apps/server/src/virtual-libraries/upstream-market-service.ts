@@ -222,13 +222,24 @@ export function createUpstreamLibraryMarketService(database: AppDatabase, fetche
     sync,
     import: importLibraries,
     publication,
-    access: (subscriberId?: string) => ({
-      libraries: rows(),
-      enabledIds: subscriberId
-        ? rows()
-            .filter((row) => isEnabled(subscriberId, row.id))
-            .map((row) => row.sourceId)
-        : [],
-    }),
+    access(subscriberId?: string) {
+      const catalog = rows();
+      const versions = new Map(
+        subscriberId
+          ? database
+              .select({ id: subscriptions.libraryId, version: subscriptions.publicationVersion })
+              .from(subscriptions)
+              .where(and(eq(subscriptions.subscriberId, subscriberId), eq(subscriptions.enabled, true)))
+              .all()
+              .map(({ id, version }) => [id, version] as const)
+          : [],
+      );
+      return {
+        libraries: catalog,
+        enabledIds: catalog
+          .filter((row) => row.available && row.published && versions.get(row.id) === row.publicationVersion)
+          .map((row) => row.sourceId),
+      };
+    },
   };
 }

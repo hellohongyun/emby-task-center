@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-ARG BUILD_VERSION=2.0.2
+ARG BUILD_VERSION=2.1.0
 FROM node:24-bookworm-slim AS base
 ENV PNPM_HOME=/pnpm
 ENV PATH=$PNPM_HOME:$PATH
@@ -42,6 +42,7 @@ FROM node:24-bookworm-slim AS runtime
 ARG BUILD_VERSION
 ARG BUILD_REVISION=unknown
 LABEL org.opencontainers.image.title="emby-task-center" \
+      org.opencontainers.image.source="https://github.com/hellohongyun/emby-task-center" \
       org.opencontainers.image.version="${BUILD_VERSION}" \
       org.opencontainers.image.revision="${BUILD_REVISION}"
 ENV NODE_ENV=production \

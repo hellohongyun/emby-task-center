@@ -116,15 +116,21 @@ describe("upstream virtual library market", () => {
     expect(service.isEnabled(`member:${alice}`, one.id)).toBe(true);
     expect(service.isEnabled(`member:${alice}`, two.id)).toBe(false);
     expect(service.isEnabled(`member:${bob}`, one.id)).toBe(false);
+    expect(service.access(`member:${alice}`).enabledIds).toEqual([virtual.Id]);
+    expect(service.access(`member:${bob}`).enabledIds).toEqual([]);
+    expect(service.access().enabledIds).toEqual([]);
     service.subscribe(`member:${alice}`, one.id, false);
     // A previous failed user's read is retried; already initialized users retain explicit choices.
     failBob = false;
     await service.sync();
     expect(service.isEnabled(`member:${bob}`, one.id)).toBe(true);
     expect(service.isEnabled(`member:${alice}`, one.id)).toBe(false);
+    expect(service.access(`member:${alice}`).enabledIds).toEqual([]);
+    expect(service.access(`member:${bob}`).enabledIds).toEqual([virtual.Id]);
     service.publication(one.id, false);
     service.publication(one.id, true);
     expect(service.isEnabled(`member:${bob}`, one.id)).toBe(false);
+    expect(service.access(`member:${bob}`).enabledIds).toEqual([]);
   });
   it("preserves initial visibility across separate import batches without auto-enabling later source additions", async () => {
     hideSecond = false;

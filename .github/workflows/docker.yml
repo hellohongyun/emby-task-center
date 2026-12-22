@@ -1,0 +1,110 @@
+name: Docker
+
+on:
+  push:
+    branches: ["codex/release-*"]
+    tags: ["[0-9]+.[0-9]+.[0-9]+"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/hellohongyun/emby-task-center
+
+jobs:
+  smoke:
+    if: github.event_name == 'workflow_dispatch' || github.ref_type == 'branch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.16.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build and verify OCI and frontend versions
+        run: |
+          test -z "$(git status --porcelain)"
+          pnpm release:ghcr
+      - name: Smoke-test and save the same image
+        run: |
+          version=$(node -p "require('./package.json').version")
+          pwsh -NoProfile -File tests/docker-smoke.ps1 -Image "$IMAGE:$version"
+          docker image inspect "$IMAGE:$version" --format '{{.Id}}' > "$RUNNER_TEMP/image.id"
+          docker save "$IMAGE:$version" | gzip -1 > "$RUNNER_TEMP/image.tar.gz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tested-image-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/image.tar.gz
+            ${{ runner.temp }}/image.id
+          compression-level: 0
+          retention-days: 3
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'hellohongyun/emby-task-center'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency: ghcr-release
+    permissions:
+      actions: read
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Require successful CI and Docker checks on the release commit
+        id: checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          test "$GITHUB_REF_NAME" = "$version"
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&event=push&per_page=100")
+          for file in ci docker; do
+            id=$(jq -er --arg path ".github/workflows/$file.yml" --arg branch "codex/release-$version" --arg sha "$GITHUB_SHA" '
+              [.workflow_runs[] | select(.path == $path and .head_branch == $branch and .head_sha == $sha)]
+              | max_by(.id) | select(.conclusion == "success") | .id' <<< "$runs")
+            echo "$file=$id" >> "$GITHUB_OUTPUT"
+          done
+      - uses: actions/download-artifact@v4
+        with:
+          name: tested-image-${{ github.sha }}
+          run-id: ${{ steps.checks.outputs.docker }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/tested
+      - name: Check image identity and revision
+        run: |
+          docker load -i "$RUNNER_TEMP/tested/image.tar.gz"
+          ref="$IMAGE:$GITHUB_REF_NAME"
+          test "$(docker image inspect "$ref" --format '{{.Id}}')" = "$(cat "$RUNNER_TEMP/tested/image.id")"
+          revision=$(docker image inspect "$ref" --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}')
+          test "$revision" = "$(git rev-parse --short HEAD)"
+      - name: Publish the tested version and latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          node scripts/release-ghcr.mjs --skip-build --publish
+      - name: Verify both tags and anonymous pull
+        run: |
+          export DOCKER_CONFIG=$(mktemp -d)
+          for tag in "$GITHUB_REF_NAME" latest; do
+            docker buildx imagetools inspect "$IMAGE:$tag" --raw | sha256sum | cut -d' ' -f1 > "$RUNNER_TEMP/$tag.digest"
+          done
+          cmp "$RUNNER_TEMP/$GITHUB_REF_NAME.digest" "$RUNNER_TEMP/latest.digest"
+          docker pull "$IMAGE:$GITHUB_REF_NAME"
+          test "$(docker image inspect "$IMAGE:$GITHUB_REF_NAME" --format '{{.Id}}')" = "$(cat "$RUNNER_TEMP/tested/image.id")"
+          echo "$IMAGE:$GITHUB_REF_NAME and latest sha256:$(cat "$RUNNER_TEMP/latest.digest")" >> "$GITHUB_STEP_SUMMARY"
